@@ -37,7 +37,10 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
     let active = true;
     async function refreshPrice() {
       try {
-        const response = await fetch("/api/tgju", { cache: "no-store" });
+        const response = await fetch("/api/tgju", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(15000),
+        });
         const result: unknown = await response.json();
         if (!response.ok) {
           const message =
@@ -58,9 +61,15 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
           setState({
             price: null,
             error:
-              caughtError instanceof Error
-                ? caughtError.message
-                : "قیمت لحظه‌ای در دسترس نیست.",
+              caughtError instanceof DOMException &&
+              (caughtError.name === "TimeoutError" ||
+                caughtError.name === "AbortError")
+                ? "پاسخ سرور طول کشید. اتصال اینترنت خود را بررسی کنید یا VPN را روشن کنید."
+                : caughtError instanceof TypeError
+                  ? "خطا در ارتباط با سرور. اتصال اینترنت خود را بررسی کنید یا VPN را روشن کنید."
+                  : caughtError instanceof Error
+                    ? caughtError.message
+                    : "قیمت لحظه‌ای در دسترس نیست.",
           });
         }
       }

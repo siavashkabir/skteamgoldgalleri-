@@ -35,6 +35,8 @@ export async function getDbClient(): Promise<DatabaseClient> {
     client = createClient({
       url: requiredEnv("TURSO_DATABASE_URL", env.TURSO_DATABASE_URL).trim(),
       authToken: readAuthToken("TURSO_AUTH_TOKEN", env.TURSO_AUTH_TOKEN),
+      fetch: (input: Request | string | URL, init?: RequestInit) =>
+        fetch(input, { ...init, signal: AbortSignal.timeout(15000) }),
     });
   }
   return client;
