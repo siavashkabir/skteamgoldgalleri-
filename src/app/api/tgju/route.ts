@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
+
 const rialToToman = 10;
 const gramsPerTroyOunce = 31.1034768;
 
@@ -44,14 +46,13 @@ export async function GET() {
 }
 
 async function fetchTgjuPrice(url: string): Promise<number> {
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     cache: "no-store",
     headers: {
       Accept: "text/html",
       "User-Agent": "Mozilla/5.0 (compatible; GoldStore/1.0)",
     },
-    signal: AbortSignal.timeout(8000),
-  });
+  }, 10000);
   if (!response.ok) {
     throw new Error(`TGJU price request failed with status ${response.status}.`);
   }
@@ -92,10 +93,9 @@ function extractTgjuPrice(html: string): number {
 }
 
 async function fetchOuncePrice(): Promise<number> {
-  const response = await fetch("https://api.gold-api.com/price/XAU", {
+  const response = await fetchWithTimeout("https://api.gold-api.com/price/XAU", {
     cache: "no-store",
-    signal: AbortSignal.timeout(8000),
-  });
+  }, 10000);
   if (!response.ok) {
     throw new Error("The global gold-price source returned an invalid response.");
   }

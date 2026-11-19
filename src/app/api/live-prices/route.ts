@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 import { getDbClient } from "@/lib/db";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 
 export async function GET(request: Request) {
   try {
@@ -33,10 +34,9 @@ export async function GET(request: Request) {
       );
     }
 
-    const goldResponse = await fetch("https://api.gold-api.com/price/XAU", {
+    const goldResponse = await fetchWithTimeout("https://api.gold-api.com/price/XAU", {
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
+    }, 10000);
     if (!goldResponse.ok) {
       throw new Error("منبع قیمت جهانی پاسخ معتبر نداد.");
     }

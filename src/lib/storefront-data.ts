@@ -8,6 +8,7 @@ import {
   type StorefrontProduct,
   type StorefrontStore,
 } from "@/lib/storefront-types";
+import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
@@ -18,7 +19,9 @@ const fallbackDefaultStore: StorefrontStore = {
   id: DEFAULT_TENANT_ID,
   slug: DEFAULT_STORE_SLUG,
   name: "گالری طلای امیر",
+  domain: null,
   description: "",
+  showcaseDescription: null,
   instagramUrl: null,
   telegramUrl: null,
   whatsappUrl: null,
@@ -76,60 +79,32 @@ export async function getStoreBySlug(
   const shopsTable = await db.execute(
     `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shops'`,
   );
+  
+  const normalizedSlug = slug.toLowerCase();
   const result = shopsTable.rows.length
     ? await db.execute({
-        sql:         `SELECT t.id, t.name, t.description, t.instagram_url,
-                     t.telegram_url, t.whatsapp_url, t.logo_url, t.hero_title,
-                     t.hero_subtitle, t.phone_numbers, t.address_text,
-                     t.location_url, t.social_links, t.toman_rate,
-                     t.theme_settings, t.status, t.expiry_date, t.template_id,
-                     t.business_type, t.enabled_modules
-              FROM tenants t
-              WHERE lower(t.id) = lower(?)
-                 OR lower(COALESCE(t.domain, '')) = lower(?)
-                 OR (
-                   lower(t.id) = lower(?)
-                   AND lower(?) = lower(?)
-                 )
-                 OR EXISTS (
-                   SELECT 1 FROM shops s
-                   WHERE lower(s.slug) = lower(?)
-                     AND (
-                       s.name = t.name
-                       OR (SELECT COUNT(*) FROM tenants) = 1
-                     )
-                 )
-              ORDER BY CASE
-                WHEN lower(t.id) = lower(?) THEN 0
-                ELSE 1
-              END
-              LIMIT 1`,
-        args: [
-          slug,
-          slug,
-          DEFAULT_TENANT_ID,
-          slug,
-          DEFAULT_STORE_SLUG,
-          slug,
-          slug,
-        ],
+        sql: `SELECT t.id, t.name, t.domain, t.description,
+               t.showcase_description, t.instagram_url,
+               t.telegram_url, t.whatsapp_url, t.logo_url, t.hero_title,
+               t.hero_subtitle, t.phone_numbers, t.address_text,
+               t.location_url, t.social_links, t.toman_rate,
+               t.theme_settings, t.status, t.expiry_date, t.template_id,
+               t.business_type, t.enabled_modules
+        FROM tenants t
+        WHERE lower(t.id) = ? LIMIT 1`,
+        args: [normalizedSlug],
       })
     : await db.execute({
-        sql:         `SELECT id, name, description, instagram_url, telegram_url,
-                     whatsapp_url, logo_url, hero_title, hero_subtitle,
-                     phone_numbers, address_text, location_url, social_links,
-                     toman_rate, theme_settings, status, expiry_date, template_id,
-                     business_type, enabled_modules
-              FROM tenants
-              WHERE lower(id) = lower(?)
-                 OR lower(COALESCE(domain, '')) = lower(?)
-                 OR (
-                   lower(id) = lower(?)
-                   AND lower(?) = lower(?)
-                 )
-              LIMIT 1`,
-        args: [slug, slug, DEFAULT_TENANT_ID, slug, DEFAULT_STORE_SLUG],
+        sql: `SELECT id, name, domain, description, showcase_description,
+               instagram_url, telegram_url, whatsapp_url, logo_url, hero_title,
+               hero_subtitle, phone_numbers, address_text, location_url,
+               social_links, toman_rate, theme_settings, status, expiry_date,
+               template_id, business_type, enabled_modules
+        FROM tenants
+        WHERE lower(id) = ? LIMIT 1`,
+        args: [normalizedSlug],
       });
+  
   const row = result.rows[0];
   if (!row) {
     return null;
@@ -143,7 +118,12 @@ export async function getStoreBySlug(
       ? DEFAULT_STORE_SLUG
       : tenantId,
     name: tenantId === DEFAULT_TENANT_ID ? "گالری طلای امیر" : rawName,
+    domain: row.domain === null ? null : String(row.domain),
     description: row.description === null ? "" : String(row.description),
+    showcaseDescription:
+      row.showcase_description === null
+        ? null
+        : String(row.showcase_description),
     instagramUrl:
       row.instagram_url === null ? null : String(row.instagram_url),
     telegramUrl: row.telegram_url === null ? null : String(row.telegram_url),
@@ -164,6 +144,28 @@ export async function getStoreBySlug(
       row.business_type === null ? null : String(row.business_type),
     enabledModules: parseTenantModules(row.enabled_modules),
   };
+}
+
+export async function getStoreSlugByDomain(host: string): Promise<string | null> {
+  const normalizedHost = normalizeTenantDomain(host).replace(/:\d+$/, "");
+  if (!isValidTenantDomain(normalizedHost)) {
+    return null;
+  }
+
+  const db = await getStorefrontDatabase();
+  if (!db) {
+    return null;
+  }
+
+  const result = await db.execute({
+    sql: `SELECT id FROM tenants
+          WHERE lower(COALESCE(domain, '')) = ? LIMIT 1`,
+    args: [normalizedHost],
+  });
+  if (result.rows.length !== 1) {
+    return null;
+  }
+  return String(result.rows[0].id);
 }
 
 export async function getStorefrontBanner(): Promise<string> {
