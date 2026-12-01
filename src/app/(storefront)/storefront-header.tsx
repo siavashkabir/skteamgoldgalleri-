@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "./storefront-provider";
+import { useTerminology } from "@/config/terminology-context";
 import LivePriceWidget from "./live-price-widget";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { categoryFilterValue } from "@/lib/category-filters";
@@ -16,6 +17,7 @@ export default function StorefrontHeader({
   categories: StorefrontCategory[];
 }) {
   const { itemCount } = useCart();
+  const t = useTerminology();
   const isCorporate =
     store.templateId === "corporate" ||
     store.enabledModules.includes("corporate");
@@ -66,7 +68,7 @@ export default function StorefrontHeader({
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}#products`}
           >
-            محصولات
+            {t("products")}
           </Link> : null}
           {store.enabledModules.includes("gallery") ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
@@ -92,7 +94,7 @@ export default function StorefrontHeader({
             href="/cart"
           >
             <CartIcon />
-            <span className="hidden sm:inline">سبد خرید</span>
+            <span className="hidden sm:inline">{t("cart")}</span>
             <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-bg)]">
               {itemCount.toLocaleString("fa-IR")}
             </span>

@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME_SETTINGS,
   type ThemeSettings,
 } from "@/lib/theme-settings";
+import { TerminologyProvider } from "@/config/terminology-context";
 import StorefrontFooter from "./storefront-footer";
 import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
@@ -37,6 +38,7 @@ export default async function StorefrontFrame({
   const warning = getSubscriptionWarning(store.status, store.expiryDate);
 
   return (
+    <TerminologyProvider businessType={store.businessType}>
     <MarketPriceProvider>
       <div
         className={`storefront-theme template-${store.templateId} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
@@ -90,6 +92,7 @@ export default async function StorefrontFrame({
         </div>
       </div>
     </MarketPriceProvider>
+    </TerminologyProvider>
   );
 }
 

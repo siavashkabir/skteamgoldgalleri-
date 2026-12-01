@@ -169,6 +169,9 @@ export default function EditTenantDialog({ tenant }: Props) {
               <option value="clothing">پوشاک</option>
               <option value="food_dairy">لبنیات</option>
               <option value="clinic">کلینیک</option>
+              <option value="psychology">روانشناسی و مشاوره</option>
+              <option value="real_estate">املاک</option>
+              <option value="restaurant">رستوران</option>
               <option value="tourism">آژانس مسافرتی</option>
             </select>
           </label>

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
 import ProductCatalog from "../product-catalog";
 import StorefrontFrame from "../storefront-frame";
+import { getTerminology } from "@/config/terminology";
 
 export default async function WishlistPage() {
   const customer = await getOptionalCustomerContext();
@@ -35,6 +36,8 @@ export default async function WishlistPage() {
     savedIds.includes(product.id),
   );
 
+  const t = getTerminology(store.businessType);
+
   return (
     <StorefrontFrame categories={catalog.categories} store={store}>
       <section className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
@@ -44,7 +47,7 @@ export default async function WishlistPage() {
             <h1 className="mt-2 text-2xl font-semibold">علاقه‌مندی‌ها</h1>
           </div>
           <span className="text-xs text-[#858378]">
-            {savedProducts.length.toLocaleString("fa-IR")} محصول
+            {savedProducts.length.toLocaleString("fa-IR")} {t("productCount")}
           </span>
         </div>
         {savedProducts.length ? (
@@ -57,9 +60,9 @@ export default async function WishlistPage() {
           />
         ) : (
           <div className="rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-5 py-14 text-center">
-            <p className="text-sm text-[#969387]">هنوز محصولی به علاقه‌مندی‌ها اضافه نکرده‌اید.</p>
+            <p className="text-sm text-[#969387]">{t("noWishlistItems")}</p>
             <Link className="mt-5 inline-flex rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-semibold text-[var(--color-bg)]" href={`/${store.slug}`}>
-              دیدن محصولات
+              {t("viewProducts")}
             </Link>
           </div>
         )}

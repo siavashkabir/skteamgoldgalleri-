@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { getTerminology } from "@/config/terminology";
 import { requireTenantModule } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 import CategoryManager, { type AdminCategory } from "./category-manager";
@@ -13,7 +14,8 @@ export default function CategoriesPage() {
 }
 
 async function Categories() {
-  const { tenantId } = await requireTenantModule("ecommerce");
+  const { tenantId, businessType } = await requireTenantModule("ecommerce");
+  const t = getTerminology(businessType);
   const result = await db.execute({
     sql: `SELECT id, name, parent_id, sort_order FROM categories
           WHERE tenant_id = ? ORDER BY sort_order ASC, name ASC`,
@@ -51,7 +53,7 @@ async function Categories() {
     <div>
       <h1 className="text-2xl font-semibold sm:text-3xl">دسته‌بندی‌ها</h1>
       <p className="mt-2 text-sm text-[#969387]">
-        دسته‌بندی‌های تو‌در‌تو بسازید و آن‌ها را به محصولات متصل کنید.
+        {t("categoryAttachHint")}
       </p>
       <CategoryManager categories={categories} flattened={flattened} />
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTerminology } from "@/config/terminology-context";
 import { useActionState } from "react";
 import { submitProductReview } from "./review-actions";
 import type { AdminActionState } from "@/app/admin/action-state";
@@ -30,6 +31,7 @@ export default function ProductReviews({
   average: number | null;
   count: number;
 }) {
+  const t = useTerminology();
   const [state, action, pending] = useActionState(
     submitProductReview,
     initialState,
@@ -99,7 +101,7 @@ export default function ProductReviews({
       ) : loginPath ? (
         <p className="mt-5 text-sm text-[#969387]">
           <Link className="text-[var(--color-primary)] hover:underline" href={loginPath}>وارد حساب کاربری</Link>
-          {" "}شوید؛ فقط خریداران این محصول امکان ثبت دیدگاه دارند.
+          {" "}شوید؛ {t("reviewOnlyBuyers")}
         </p>
       ) : null}
     </section>

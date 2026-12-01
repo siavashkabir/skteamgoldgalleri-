@@ -7,6 +7,7 @@ import {
   getStorefrontCatalog,
   getStorefrontCustomerState,
 } from "@/lib/storefront-data";
+import { getTerminology } from "@/config/terminology";
 import ProductCatalog from "../product-catalog";
 import PriceCalculator from "../price-calculator";
 import PriceTrends from "../price-trends";
@@ -75,6 +76,7 @@ async function StorefrontContent({
   const hasGallery = store.enabledModules.includes("gallery");
   
   // 🚨 این خط جدید: تشخیص طلا بودن
+  const t = getTerminology(store.businessType);
   const isGold = store.businessType === "gold" || (store.enabledModules as string[]).includes("gold_features") || store.slug === "skteam";
 
   const galleryImages = catalog.products.flatMap((product) =>
@@ -129,7 +131,7 @@ async function StorefrontContent({
               {store.description ||
                 (isGold 
                   ? "کالکشن منتخب طلا و جواهر را با دقتی درخور لحظه‌های خاص زندگی کشف کنید."
-                  : "محصولات با کیفیت و متنوع را برای نیازهای خود کشف کنید.")}
+                  : `${t("products")} با کیفیت و متنوع را برای نیازهای خود کشف کنید.`)}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
@@ -145,7 +147,7 @@ async function StorefrontContent({
                 }
               >
                 {hasEcommerce
-                  ? "دیدن محصولات"
+                  ? t("viewProducts")
                   : hasBooking
                     ? "ثبت درخواست"
                     : hasGallery
@@ -212,10 +214,10 @@ async function StorefrontContent({
             <p className="mb-2 text-xs font-medium tracking-wide text-[var(--color-primary)]">
               کالکشن فروشگاه
             </p>
-            <h2 className="text-2xl font-semibold sm:text-3xl">محصولات منتخب</h2>
+            <h2 className="text-2xl font-semibold sm:text-3xl">{t("featuredProducts")}</h2>
           </div>
           <p className="text-xs text-[#858378]">
-            {catalog.products.length.toLocaleString("fa-IR")} محصول قابل مشاهده
+            {catalog.products.length.toLocaleString("fa-IR")} {t("productCount")} قابل مشاهده
           </p>
         </div>
 
@@ -281,7 +283,7 @@ async function StorefrontContent({
             className="w-fit rounded-xl border border-[var(--color-primary)]/30 px-4 py-2.5 text-xs font-medium text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/[0.08]"
             href="/cart"
           >
-            رفتن به سبد خرید
+            {t("goToCart")}
           </Link>
         </div>
       </section> : null}

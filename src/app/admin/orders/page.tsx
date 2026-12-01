@@ -1,5 +1,6 @@
 
 import Link from "next/link";
+import { getTerminology } from "@/config/terminology";
 import { requireTenantModule } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 import { updateOrderStatus } from "./actions";
@@ -23,7 +24,8 @@ const statuses = [
 ] as const;
 
 export default async function OrdersPage() {
-  const { tenantId } = await requireTenantModule("ecommerce");
+  const { tenantId, businessType } = await requireTenantModule("ecommerce");
+  const t = getTerminology(businessType);
   const [ordersResult, itemsResult] = await Promise.all([
     db.execute({
       sql: `SELECT id, customer_id, customer_name, customer_phone, status, total, created_at
@@ -44,7 +46,7 @@ export default async function OrdersPage() {
     const orderId = String(row.order_id);
     itemsByOrder.set(orderId, [
       ...(itemsByOrder.get(orderId) ?? []),
-      { name: String(row.name ?? "محصول حذف‌شده"), quantity: Number(row.quantity) },
+      { name: String(row.name ?? t("deletedProduct")), quantity: Number(row.quantity) },
     ]);
   }
   const orders: Order[] = ordersResult.rows.map((row) => ({

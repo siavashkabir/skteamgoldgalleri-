@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { getStoreBySlug, getVisibleProduct } from "@/lib/storefront-data";
+import { getTerminology } from "@/config/terminology";
 import AddToCartButton from "../../../product-actions";
 import ProductDescription from "../../../product-description";
 import ProductReviews, { type ProductReview } from "../../../product-reviews";
@@ -41,6 +42,7 @@ async function ProductDetailsContent({
   ) {
     notFound();
   }
+  const t = getTerminology(store.businessType);
   const product = await getVisibleProduct(store.id, productId);
   if (!product) {
     notFound();
@@ -150,18 +152,18 @@ async function ProductDetailsContent({
             Number.isFinite(product.price) &&
             product.price > 0
               ? formatPrice(product.price)
-              : "قیمت استعلام شود"}
+              : t("priceOnRequest")}
           </p>
 
           <div className="mt-8 border-t border-white/[0.07] pt-6">
             <h2 className="mb-4 text-sm font-semibold text-[var(--color-text)]">
-              توضیحات محصول
+              {t("productDescription")}
             </h2>
             {product.description ? (
               <ProductDescription description={product.description} />
             ) : (
               <p className="text-sm leading-7 text-[#858378]">
-                توضیحات بیشتری برای این محصول ثبت نشده است.
+                توضیحات بیشتری ثبت نشده است.
               </p>
             )}
           </div>

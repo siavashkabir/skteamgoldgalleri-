@@ -11,6 +11,9 @@ const BUSINESS_TYPE_LABELS: Record<string, string> = {
   gold: "طلا و جواهر",
   auto_parts: "قطعات خودرو",
   clinic: "سلامت و درمان",
+  psychology: "روانشناسی و مشاوره",
+  real_estate: "املاک",
+  restaurant: "رستوران",
   tourism: "سفر و گردشگری",
   general: "",
 };

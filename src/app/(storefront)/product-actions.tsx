@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTerminology } from "@/config/terminology-context";
 import type {
   StorefrontProduct,
   StorefrontStore,
@@ -15,6 +16,7 @@ export default function AddToCartButton({
   store: StorefrontStore;
 }) {
   const { addItem } = useCart();
+  const t = useTerminology();
   const [added, setAdded] = useState(false);
   const available =
     product.price !== null &&
@@ -32,7 +34,7 @@ export default function AddToCartButton({
       }}
       type="button"
     >
-      {available ? (added ? "به سبد اضافه شد ✓" : "افزودن به سبد خرید") : "قیمت در دسترس نیست"}
+      {available ? (added ? t("addedToCart") : t("addToCart")) : t("priceUnavailable")}
     </button>
   );
 }

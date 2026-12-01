@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { uploadImageDirect } from "@/lib/upload-client";
+import { useTerminology } from "@/config/terminology-context";
 
 /**
  * کامپوننت آپلود مستقیم تصویر به Supabase
@@ -13,7 +14,7 @@ export function DirectImageUpload({
   setUploadedImages,
   maxImages = 5,
   bucket = "products",
-  label = "تصاویر محصول",
+  label,
 }: {
   uploadedImages: string[];
   setUploadedImages: (urls: string[]) => void;
@@ -21,6 +22,7 @@ export function DirectImageUpload({
   bucket?: string;
   label?: string;
 }) {
+  const t = useTerminology();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -71,7 +73,7 @@ export function DirectImageUpload({
 
   return (
     <div className="space-y-2">
-      <label className="block text-sm text-[#c5c1b6]">{label}</label>
+      <label className="block text-sm text-[#c5c1b6]">{label ?? t("productImages")}</label>
       <input
         accept="image/jpeg,image/png,image/webp,image/avif"
         className="mt-2 h-auto w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60"

@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import type { AdminActionState } from "../action-state";
 import type { AdminCategory } from "../categories/category-manager";
 import { AUTO_PART_SPEC_KEYS, type BusinessKind } from "@/lib/tenant-features";
+import { useTerminology } from "@/config/terminology-context";
 import { deleteProduct, saveProduct } from "./actions";
 import { DirectImageUpload } from "./direct-image-upload";
 
@@ -24,16 +25,14 @@ export type AdminProduct = {
   images: string[];
 };
 
-const namePlaceholders: Record<BusinessKind, string> = {
+const namePlaceholders: Partial<Record<BusinessKind, string>> = {
   gold: "مثلاً انگشتر طلای ظریف",
   auto_parts: "مثلاً لنت ترمز جلو",
-  general: "نام محصول",
 };
 
-const descriptionPlaceholders: Record<BusinessKind, string> = {
+const descriptionPlaceholders: Partial<Record<BusinessKind, string>> = {
   gold: "## مشخصات محصول\n- عیار: ۱۸\n- مناسب برای استفاده روزمره",
   auto_parts: "## مشخصات محصول\n- جنس و ابعاد\n- شرایط گارانتی",
-  general: "## مشخصات محصول\n- ویژگی اول\n- ویژگی دوم",
 };
 
 export default function ProductManagerClient({
@@ -45,15 +44,16 @@ export default function ProductManagerClient({
   categories: AdminCategory[];
   products: AdminProduct[];
 }) {
+  const t = useTerminology();
   return (
     <div className="mt-7 space-y-8">
       <ProductForm businessKind={businessKind} categories={categories} />
 
       <section>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">فهرست محصولات</h2>
+          <h2 className="text-lg font-semibold">فهرست {t("products")}</h2>
           <span className="text-xs text-[#858378]">
-            {products.length.toLocaleString("fa-IR")} محصول
+            {products.length.toLocaleString("fa-IR")} {t("productCount")}
           </span>
         </div>
         {products.length ? (
@@ -69,7 +69,7 @@ export default function ProductManagerClient({
           </div>
         ) : (
           <div className="rounded-2xl border border-white/[0.08] bg-[#171716] px-5 py-12 text-center text-sm text-[#858378]">
-            هنوز محصولی ثبت نشده است.
+            {t("emptyProducts")}
           </div>
         )}
       </section>
@@ -88,6 +88,7 @@ function ProductForm({
   product?: AdminProduct;
   onCancel?: () => void;
 }) {
+  const t = useTerminology();
   const [state, action, pending] = useActionState(saveProduct, {});
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const isGold = businessKind === "gold";
@@ -110,18 +111,18 @@ function ProductForm({
       className="rounded-2xl border border-white/[0.08] bg-[#171716] p-5 sm:p-6"
     >
       <h2 className="mb-5 text-base font-semibold">
-        {product ? "ویرایش محصول" : "افزودن محصول"}
+        {product ? t("editProduct") : t("addProduct")}
       </h2>
       {product ? <input name="id" type="hidden" value={product.id} /> : null}
       <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
         <label className="block text-sm text-[#c5c1b6] sm:col-span-2">
-          نام محصول
+          {t("productName")}
           <input
             className={inputClass}
             defaultValue={product?.name}
             maxLength={160}
             name="name"
-            placeholder={namePlaceholders[businessKind]}
+            placeholder={namePlaceholders[businessKind] ?? t("productName")}
             required
           />
         </label>
@@ -181,7 +182,7 @@ function ProductForm({
         </fieldset>
 
         <label className="block text-sm text-[#c5c1b6]">
-          قیمت (تومان)
+          {t("price")} (تومان)
           <input
             className={inputClass}
             defaultValue={product?.price}
@@ -282,7 +283,7 @@ function ProductForm({
           />
         </label>
         <label className="block text-sm text-[#c5c1b6]">
-          تصاویر محصول (حداکثر ۵ تصویر، مجموعاً ۵ مگابایت)
+          {t("productImages")} (حداکثر ۵ تصویر، مجموعاً ۵ مگابایت)
           <DirectImageUpload
             uploadedImages={uploadedImages}
             setUploadedImages={setUploadedImages}
@@ -309,13 +310,16 @@ function ProductForm({
         ) : null}
 
         <label className="block text-sm text-[#c5c1b6] sm:col-span-2">
-          توضیحات محصول (Markdown)
+          {t("productDescription")} (Markdown)
           <textarea
             className={`${inputClass} min-h-32 resize-y py-3 leading-7`}
             defaultValue={product?.description}
             maxLength={20000}
             name="description"
-            placeholder={descriptionPlaceholders[businessKind]}
+            placeholder={
+              descriptionPlaceholders[businessKind] ??
+              `## ${t("productSpecs")}\n- ویژگی اول\n- ویژگی دوم`
+            }
             rows={5}
           />
           <span className="mt-1 block text-xs text-[#77766e]">
@@ -329,13 +333,13 @@ function ProductForm({
             name="is_visible"
             type="checkbox"
           />
-          نمایش محصول در فروشگاه
+          {t("showProduct")}
         </label>
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <button className={buttonClass} disabled={pending} type="submit">
-          {pending ? "در حال ذخیره..." : product ? "ذخیره تغییرات" : "افزودن محصول"}
+          {pending ? "در حال ذخیره..." : product ? "ذخیره تغییرات" : t("addProduct")}
         </button>
         {onCancel ? (
           <button

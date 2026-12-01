@@ -5,11 +5,13 @@ import Link from "next/link";
 import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 import { createMockOrder } from "./actions";
 import { useCart } from "../storefront-provider";
+import { useTerminology } from "@/config/terminology-context";
 
 const initialState: { error?: string; orderNumber?: string } = {};
 
 export default function CheckoutPage() {
   const { items, totalPrice, totalWeight, clearCart } = useCart();
+  const t = useTerminology();
   const [state, action, pending] = useActionState(createMockOrder, initialState);
   const tenantIds = new Set(items.map((item) => item.tenantId));
   const canCheckout = items.length > 0 && tenantIds.size === 1;
@@ -59,14 +61,14 @@ export default function CheckoutPage() {
         <div className="mt-8 rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-5 py-12 text-center">
           <p className="text-sm text-[#aaa79b]">
             {items.length === 0
-              ? "سبد خرید شما خالی است."
+              ? `${t("cartEmpty")}.`
               : "ثبت هم‌زمان کالاهای چند فروشگاه امکان‌پذیر نیست؛ سبد را بررسی کنید."}
           </p>
           <Link
             className="mt-5 inline-flex text-sm text-[var(--color-primary)] hover:text-[#f0d48f]"
             href="/cart"
           >
-            بازگشت به سبد خرید
+            {t("backToCart")}
           </Link>
         </div>
       ) : (

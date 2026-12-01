@@ -5,6 +5,7 @@ import Link from "next/link";
 import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 import { continueToCheckout } from "../checkout/actions";
 import { useCart } from "../storefront-provider";
+import { useTerminology } from "@/config/terminology-context";
 
 export default function CartContent() {
   const {
@@ -15,13 +16,14 @@ export default function CartContent() {
     removeItem,
     setQuantity,
   } = useCart();
+  const t = useTerminology();
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-      <p className="text-xs font-medium text-[var(--color-primary)]">سبد خرید شما</p>
+      <p className="text-xs font-medium text-[var(--color-primary)]">{t("yourCart")}</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">مرور سفارش</h1>
       <p className="mt-2 text-sm text-[#858378]">
-        {itemCount.toLocaleString("fa-IR")} عدد محصول در سبد خرید
+        {itemCount.toLocaleString("fa-IR")} {t("itemsInCart")}
       </p>
 
       {items.length ? (
@@ -102,7 +104,7 @@ export default function CartContent() {
                       onClick={() => removeItem(item.productId)}
                       type="button"
                     >
-                      حذف محصول
+                      {t("removeProduct")}
                     </button>
                   </div>
                 </div>
@@ -113,7 +115,7 @@ export default function CartContent() {
           <aside className="h-fit rounded-2xl border border-[var(--color-primary)]/15 bg-[var(--color-surface)] p-5 sm:p-6">
             <h2 className="text-base font-semibold">خلاصه سفارش</h2>
             <div className="mt-5 space-y-3 border-b border-white/[0.07] pb-5 text-sm">
-              <SummaryLine label="تعداد محصولات" value={itemCount.toLocaleString("fa-IR")} />
+              <SummaryLine label={`تعداد ${t("products")}`} value={itemCount.toLocaleString("fa-IR")} />
               <SummaryLine
                 label="وزن کل"
                 value={`${totalWeight.toLocaleString("fa-IR")} گرم`}
@@ -146,15 +148,15 @@ export default function CartContent() {
           <span className="text-4xl text-[var(--color-primary)]/70" aria-hidden="true">
             ◇
           </span>
-          <h2 className="mt-4 text-lg font-semibold">سبد خرید شما خالی است</h2>
+          <h2 className="mt-4 text-lg font-semibold">{t("cartEmpty")}</h2>
           <p className="mt-2 text-sm text-[#858378]">
-            برای شروع، محصولات کالکشن فروشگاه را ببینید.
+            برای شروع، {t("products")} را ببینید.
           </p>
           <Link
             className="mt-6 inline-flex rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-semibold text-[var(--color-bg)] hover:bg-[var(--color-primary)]"
             href={`/${DEFAULT_STORE_SLUG}`}
           >
-            مشاهده محصولات
+            {t("backToCatalog")}
           </Link>
         </section>
       )}
