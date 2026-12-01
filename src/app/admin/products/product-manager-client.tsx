@@ -4,7 +4,11 @@ import Image from "next/image";
 import { useActionState, useState } from "react";
 import type { AdminActionState } from "../action-state";
 import type { AdminCategory } from "../categories/category-manager";
-import { AUTO_PART_SPEC_KEYS, type BusinessKind } from "@/lib/tenant-features";
+import {
+  AUTO_PART_SPEC_KEYS,
+  type BusinessFeatures,
+  type BusinessKind,
+} from "@/lib/tenant-features";
 import { useTerminology } from "@/config/terminology-context";
 import { deleteProduct, saveProduct } from "./actions";
 import { DirectImageUpload } from "./direct-image-upload";
@@ -23,6 +27,7 @@ export type AdminProduct = {
   specifications: Record<string, string>;
   customFields: Record<string, string>;
   images: string[];
+  inventory: number;
 };
 
 const namePlaceholders: Partial<Record<BusinessKind, string>> = {
@@ -37,17 +42,23 @@ const descriptionPlaceholders: Partial<Record<BusinessKind, string>> = {
 
 export default function ProductManagerClient({
   businessKind,
+  businessFeatures,
   categories,
   products,
 }: {
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   products: AdminProduct[];
 }) {
   const t = useTerminology();
   return (
     <div className="mt-7 space-y-8">
-      <ProductForm businessKind={businessKind} categories={categories} />
+      <ProductForm
+        businessKind={businessKind}
+        businessFeatures={businessFeatures}
+        categories={categories}
+      />
 
       <section>
         <div className="mb-4 flex items-center justify-between">
@@ -61,6 +72,7 @@ export default function ProductManagerClient({
             {products.map((product) => (
               <ProductCard
                 businessKind={businessKind}
+                businessFeatures={businessFeatures}
                 categories={categories}
                 key={product.id}
                 product={product}
@@ -79,11 +91,13 @@ export default function ProductManagerClient({
 
 function ProductForm({
   businessKind,
+  businessFeatures,
   categories,
   product,
   onCancel,
 }: {
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   product?: AdminProduct;
   onCancel?: () => void;
@@ -194,7 +208,7 @@ function ProductForm({
           />
         </label>
 
-        {isGold ? (
+        {businessFeatures.weight ? (
           <label className="block text-sm text-[#c5c1b6]">
             وزن (گرم)
             <input
@@ -207,6 +221,29 @@ function ProductForm({
               type="number"
             />
           </label>
+        ) : null}
+
+        {businessFeatures.inventory ? (
+          <label className="block text-sm text-[#c5c1b6]">
+            موجودی انبار
+            <input
+              className={inputClass}
+              defaultValue={product?.inventory ?? 0}
+              min="0"
+              name="inventory"
+              step="1"
+              type="number"
+            />
+          </label>
+        ) : null}
+
+        {businessFeatures.dimensions ? (
+          <>
+            <label className="block text-sm text-[#c5c1b6]">
+              ابعاد (سانتی‌متر)
+              <input className={inputClass} name="dimensions" placeholder="طول × عرض × ارتفاع" />
+            </label>
+          </>
         ) : null}
 
         {isGold || isAutoParts ? (
@@ -358,10 +395,12 @@ function ProductForm({
 
 function ProductCard({
   businessKind,
+  businessFeatures,
   categories,
   product,
 }: {
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   product: AdminProduct;
 }) {
@@ -374,6 +413,7 @@ function ProductCard({
         <div className="p-4 sm:p-5">
           <ProductForm
             businessKind={businessKind}
+            businessFeatures={businessFeatures}
             categories={categories}
             onCancel={() => setEditing(false)}
             product={product}
@@ -419,11 +459,16 @@ function ProductCard({
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#aaa79b]">
               <span>{product.price.toLocaleString("fa-IR")} تومان</span>
-              {businessKind === "gold" ? (
+              {businessFeatures.weight ? (
                 <>
                   <span>{product.weight.toLocaleString("fa-IR")} گرم</span>
-                  <span>کارمزد {product.laborPercentage.toLocaleString("fa-IR")}٪</span>
                 </>
+              ) : null}
+              {businessFeatures.laborPercentage ? (
+                <span>کارمزد {product.laborPercentage.toLocaleString("fa-IR")}٪</span>
+              ) : null}
+              {businessFeatures.inventory ? (
+                <span>موجودی: {product.inventory.toLocaleString("fa-IR")}</span>
               ) : null}
             </div>
             {Object.keys(product.specifications).length ? (

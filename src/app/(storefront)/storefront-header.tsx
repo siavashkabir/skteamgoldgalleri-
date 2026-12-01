@@ -7,7 +7,7 @@ import { useTerminology } from "@/config/terminology-context";
 import LivePriceWidget from "./live-price-widget";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { categoryFilterValue } from "@/lib/category-filters";
-import { businessTypeLabel } from "@/lib/tenant-features";
+import { businessTypeLabel, getBusinessFeatures } from "@/lib/tenant-features";
 
 export default function StorefrontHeader({
   store,
@@ -22,7 +22,9 @@ export default function StorefrontHeader({
     store.templateId === "corporate" ||
     store.enabledModules.includes("corporate");
   const hasEcommerce =
-    store.enabledModules.includes("ecommerce") && !isCorporate;
+    getBusinessFeatures(store.businessType, store.enabledModules).ecommerce &&
+    store.enabledModules.includes("ecommerce") &&
+    !isCorporate;
 
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[var(--color-bg)]/95 backdrop-blur-xl">

@@ -9,6 +9,9 @@ export async function GET() {
     "ALTER TABLE tenants ADD COLUMN enabled_currencies TEXT DEFAULT '[\"USD\",\"XAU\",\"18K\",\"BUBBLE\"]';",
     "ALTER TABLE tenants ADD COLUMN category TEXT DEFAULT 'retail';",
     "ALTER TABLE tenants ADD COLUMN owner_password TEXT;",
+    "ALTER TABLE tenants ADD COLUMN business_features TEXT;",
+    "ALTER TABLE products ADD COLUMN inventory INTEGER DEFAULT 0;",
+    "ALTER TABLE products ADD COLUMN stock INTEGER DEFAULT 0;",
     `CREATE TABLE IF NOT EXISTS market_cache (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL);`
   ];
   let results = [];

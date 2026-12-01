@@ -47,6 +47,7 @@ async function Products() {
     specifications: parseSpecifications(row.specifications),
     customFields: parseSpecifications(row.custom_fields),
     images: parseImages(row.images),
+    inventory: 0,
   }));
   const categories: AdminCategory[] = categoryResult.rows.map((row) => ({
     id: String(row.id),

@@ -5,6 +5,7 @@ import { updateTenant, type TenantActionState } from "./actions";
 import ThemeSettingsFields from "./theme-settings-fields";
 import type { ThemeSettings } from "@/lib/theme-settings";
 import type { TenantModule } from "@/lib/tenant-modules";
+import { BUSINESS_TYPES } from "@/lib/tenant-features";
 
 type Props = {
   tenant: {
@@ -163,16 +164,11 @@ export default function EditTenantDialog({ tenant }: Props) {
           </label>
           <label className="text-sm text-[#c5c1b6]">زیرمجموعه
             <select className={inputClass} defaultValue="general" name="business_type">
-              <option value="general">عمومی</option>
-              <option value="gold">طلا و جواهر</option>
-              <option value="auto_parts">قطعات خودرو</option>
-              <option value="clothing">پوشاک</option>
-              <option value="food_dairy">لبنیات</option>
-              <option value="clinic">کلینیک</option>
-              <option value="psychology">روانشناسی و مشاوره</option>
-              <option value="real_estate">املاک</option>
-              <option value="restaurant">رستوران</option>
-              <option value="tourism">آژانس مسافرتی</option>
+              {BUSINESS_TYPES.map((business) => (
+                <option key={business.code} value={business.code}>
+                  {business.label}
+                </option>
+              ))}
             </select>
           </label>
         </div>

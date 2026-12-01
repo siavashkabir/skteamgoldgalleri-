@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { createTenant, type TenantActionState } from "./actions";
 import ThemeSettingsFields from "./theme-settings-fields";
+import { BUSINESS_TYPES } from "@/lib/tenant-features";
 
 const initialState: TenantActionState = {};
 
@@ -102,14 +103,11 @@ export default function AddTenantDialog() {
                 <label className="text-sm text-[#c5c1b6]">
                   نوع کسب‌وکار
                   <select className={inputClass} defaultValue="general" name="business_type">
-                    <option value="general">فروشگاه عمومی / سایر</option>
-                    <option value="gold">طلا و جواهر</option>
-                    <option value="auto_parts">قطعات خودرو</option>
-                    <option value="clinic">کلینیک و درمان</option>
-                    <option value="psychology">روانشناسی و مشاوره</option>
-                    <option value="real_estate">املاک</option>
-                    <option value="restaurant">رستوران</option>
-                    <option value="tourism">گردشگری</option>
+                    {BUSINESS_TYPES.map((business) => (
+                      <option key={business.code} value={business.code}>
+                        {business.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="text-sm text-[#c5c1b6]">
