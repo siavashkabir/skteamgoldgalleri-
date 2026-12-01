@@ -2,36 +2,9 @@
 
 import { useRef, useState } from "react";
 import { uploadBlobDirect } from "@/lib/upload-client";
+import { saveReelSettings } from "./actions";
 
 type SubtitleCue = { start: number; end: number; text: string };
-type BrowserFFmpeg = {
-  loaded: boolean;
-  load: (options: { coreURL: string; wasmURL: string }) => Promise<void>;
-  on: (event: "progress", callback: (payload: { progress: number }) => void) => void;
-  writeFile: (name: string, data: Uint8Array) => Promise<void>;
-  exec: (args: string[]) => Promise<number>;
-  readFile: (name: string) => Promise<Uint8Array | ArrayBuffer>;
-  deleteFile: (name: string) => Promise<void>;
-};
-
-async function loadBrowserFFmpeg(): Promise<BrowserFFmpeg> {
-  const existing = (
-    window as unknown as { FFmpegWASM?: { FFmpeg: new () => BrowserFFmpeg } }
-  ).FFmpegWASM;
-  if (existing) return new existing.FFmpeg();
-  await new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js";
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("بارگذاری موتور ویدیو ممکن نشد."));
-    document.head.appendChild(script);
-  });
-  const globalFFmpeg = (
-    window as unknown as { FFmpegWASM: { FFmpeg: new () => BrowserFFmpeg } }
-  ).FFmpegWASM;
-  return new globalFFmpeg.FFmpeg();
-}
-
 function parseTime(value: string): number {
   const clean = value.trim().replace(",", ".");
   const parts = clean.split(":");
@@ -76,9 +49,11 @@ export default function ReelsEditor({
     subtitleFont: string;
     subtitleSize: number;
     subtitleColor: string;
+    showPreroll: boolean;
+    showPostroll: boolean;
+    allowDownload: boolean;
   };
 }) {
-  const ffmpegRef = useRef<BrowserFFmpeg | null>(null);
   const subtitleFont = settings?.subtitleFont ?? "Vazirmatn, Arial";
   const subtitleSize = settings?.subtitleSize ?? 34;
   const subtitleColor = settings?.subtitleColor ?? "#ffffff";
@@ -89,8 +64,10 @@ export default function ReelsEditor({
   const [logoUrl, setLogoUrl] = useState(tenantLogo ?? "");
   const [logoSize, setLogoSize] = useState(settings?.logoSize ?? 96);
   const [logoOpacity, setLogoOpacity] = useState(settings?.logoOpacity ?? 90);
-  const [logoPosition] = useState(settings?.logoPosition ?? "top-right");
-  const [showLogo] = useState(settings?.showLogo ?? true);
+  const [logoPosition, setLogoPosition] = useState(settings?.logoPosition ?? "top-right");
+  const [showLogo, setShowLogo] = useState(settings?.showLogo ?? true);
+  const [showPreroll, setShowPreroll] = useState(settings?.showPreroll ?? true);
+  const [showPostroll, setShowPostroll] = useState(settings?.showPostroll ?? true);
   const [text, setText] = useState(tenantName);
   const [textColor, setTextColor] = useState(settings?.textColor ?? "#ffffff");
   const [fontSize, setFontSize] = useState(settings?.textSize ?? 42);
@@ -107,40 +84,9 @@ export default function ReelsEditor({
     if (!file) return;
     setSourceName(file.name);
     setOutputUrl("");
-    setProcessing(true);
-    setStatus("در حال خواندن و تبدیل ویدیو...");
     setProgressPercent(0);
-    try {
-      if (!ffmpegRef.current) ffmpegRef.current = await loadBrowserFFmpeg();
-      const ffmpeg = ffmpegRef.current;
-      if (!ffmpeg.loaded) {
-        await ffmpeg.load({
-          coreURL: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",
-          wasmURL: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm",
-        });
-      }
-      ffmpeg.on("progress", ({ progress }) =>
-        setProgressPercent(Math.max(0, Math.min(100, Math.round(progress * 100))))
-      );
-      const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g,"") || "input";
-      await ffmpeg.writeFile(`input.${extension}`, new Uint8Array(await file.arrayBuffer()));
-      await ffmpeg.exec([
-        "-i", `input.${extension}`,
-        "-t", String(settings?.maxDuration ?? 180),
-        "-an", "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
-        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-        "-movflags", "faststart", "source.mp4",
-      ]);
-      const data = await ffmpeg.readFile("source.mp4");
-      const bytes = data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer);
-      setSourceUrl(URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: "video/mp4" })));
-      await ffmpeg.deleteFile(`input.${extension}`).catch(() => undefined);
-      setStatus("ویدیو آماده پردازش و ویرایش است.");
-    } catch {
-      setStatus("تبدیل ویدیو روی مرورگر ممکن نشد. فرمت فایل را بررسی کنید.");
-    } finally {
-      setProcessing(false);
-    }
+    setSourceUrl(URL.createObjectURL(file));
+    setStatus("ویدیو آماده پردازش و ویرایش است.");
   }
 
   function chooseLogo(file: File | undefined) {
@@ -179,7 +125,7 @@ export default function ReelsEditor({
     setProcessing(true);
     setStatus("در حال پردازش روی مرورگر...");
     setOutputUrl("");
-    if (!ffmpegRef.current) ffmpegRef.current = await loadBrowserFFmpeg();
+    setProgressPercent(0);
 
     const width = 720;
     const height = 1280;
@@ -205,6 +151,13 @@ export default function ReelsEditor({
       if (video.readyState >= 1) resolve(null);
     });
 
+    await video.play().then(() => video.pause()).catch(() => undefined);
+    video.currentTime = 0;
+    await new Promise((resolve) => {
+      video.onseeked = () => resolve(null);
+      if (video.readyState >= 1) resolve(null);
+    });
+
     const canvasStream = canvas.captureStream(30);
     const capture = video as HTMLVideoElement & {
       captureStream?: () => MediaStream;
@@ -217,20 +170,30 @@ export default function ReelsEditor({
       ...canvasStream.getVideoTracks(),
       ...audioTracks,
     ]);
-    const supportedMime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+    const supportedMime = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ]
       .find((type) => MediaRecorder.isTypeSupported(type));
     const recorder = supportedMime
-      ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 2_500_000 })
-      : new MediaRecorder(stream, { videoBitsPerSecond: 2_500_000 });
+      ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 8_000_000 })
+      : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.push(event.data);
     };
     const finished = new Promise<Blob>((resolve) => {
-      recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
+      recorder.onstop = () => resolve(new Blob(chunks, {
+        type: recorder.mimeType || "video/webm",
+      }));
     });
 
     let animation = 0;
+    let stopped = false;
+    const maxDuration = settings?.maxDuration ?? 180;
     const render = () => {
       context.clearRect(0, 0, width, height);
       drawCover(context, video, width, height);
@@ -275,36 +238,44 @@ export default function ReelsEditor({
         );
         context.restore();
       }
+      const duration = Math.min(
+        Number.isFinite(video.duration) ? video.duration : maxDuration,
+        maxDuration,
+      );
+      const percent = duration > 0
+        ? Math.min(100, Math.round((video.currentTime / duration) * 100))
+        : 0;
+      setProgressPercent(percent);
+      if (video.currentTime >= duration && !stopped) {
+        stopped = true;
+        video.pause();
+      }
       animation = requestAnimationFrame(render);
     };
 
-    recorder.start(1000);
+    recorder.start(250);
     render();
     await video.play();
     await new Promise<void>((resolve) => {
-      video.onended = () => resolve();
+      const stopWhenLimited = () => {
+        if (stopped) {
+          window.clearInterval(interval);
+          resolve();
+        }
+      };
+      const interval = window.setInterval(stopWhenLimited, 100);
+      video.onended = () => {
+        window.clearInterval(interval);
+        resolve();
+      };
     });
     cancelAnimationFrame(animation);
     recorder.stop();
     const blob = await finished;
-    setStatus("در حال تبدیل فایل نهایی به MP4 H.264...");
-    const ffmpeg = ffmpegRef.current;
-    if (!ffmpeg) return;
-    await ffmpeg.writeFile("edited.webm", new Uint8Array(await blob.arrayBuffer()));
-    await ffmpeg.exec([
-      "-i", "edited.webm",
-      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "128k", "-movflags", "faststart",
-      "edited.mp4",
-    ]);
-    const mp4Data = await ffmpeg.readFile("edited.mp4");
-    const mp4Bytes = mp4Data instanceof Uint8Array ? mp4Data : new Uint8Array(mp4Data as ArrayBuffer);
-    const mp4Blob = new Blob([new Uint8Array(mp4Bytes).buffer], { type: "video/mp4" });
-    await ffmpeg.deleteFile("edited.webm").catch(() => undefined);
-    await ffmpeg.deleteFile("edited.mp4").catch(() => undefined);
-    const url = URL.createObjectURL(mp4Blob);
+    setProgressPercent(100);
+    const url = URL.createObjectURL(blob);
     setOutputUrl(url);
-    setStatus("فایل MP4 فشرده‌شده آماده است.");
+    setStatus("فایل ویدیویی پردازش‌شده آماده آپلود است.");
     setProcessing(false);
   }
 
@@ -315,12 +286,15 @@ export default function ReelsEditor({
     setStatus("در حال آپلود فایل نهایی...");
     const response = await fetch(outputUrl);
     const blob = await response.blob();
-    const path = `reels/${crypto.randomUUID()}.mp4`;
+    const isMp4 = blob.type.includes("mp4");
+    const extension = isMp4 ? "mp4" : "webm";
+    const mimeType = isMp4 ? "video/mp4" : "video/webm";
+    const path = `reels/${crypto.randomUUID()}.${extension}`;
     const result = await uploadBlobDirect(
       blob,
       "products",
       path,
-      "video/mp4",
+      mimeType,
       setUploadPercent,
     );
     if (result.error) {
@@ -332,6 +306,27 @@ export default function ReelsEditor({
     if (input) input.value = result.url;
     setStatus("آپلود شد؛ عنوان ریلز را ذخیره کنید.");
     setProcessing(false);
+  }
+
+  async function saveEditorSettings() {
+    const formData = new FormData();
+    if (showLogo) formData.set("show_logo", "on");
+    formData.set("logo_position", logoPosition);
+    formData.set("logo_size", String(logoSize));
+    formData.set("logo_opacity", String(logoOpacity));
+    if (showPreroll) formData.set("show_preroll", "on");
+    if (showPostroll) formData.set("show_postroll", "on");
+    if (settings?.allowDownload) formData.set("allow_download", "on");
+    formData.set("max_duration", String(settings?.maxDuration ?? 60));
+    formData.set("text_font", fontFamily);
+    formData.set("text_size", String(fontSize));
+    formData.set("text_color", textColor);
+    formData.set("subtitle_font", subtitleFont);
+    formData.set("subtitle_size", String(subtitleSize));
+    formData.set("subtitle_color", subtitleColor);
+    setStatus("در حال ذخیره تنظیمات...");
+    await saveReelSettings(formData);
+    setStatus("تنظیمات ریلز ذخیره شد.");
   }
 
   return (
@@ -368,25 +363,63 @@ export default function ReelsEditor({
             type="file"
           />
         </label>
-        <label className="block text-sm text-[#c5c1b6]">
-          لوگو
-          <input
-            accept="image/png,image/jpeg,image/webp"
-            className="mt-2 block w-full text-sm"
-            onChange={(event) => chooseLogo(event.target.files?.[0])}
-            type="file"
-          />
+        <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
+          <input checked={showLogo} onChange={(event) => setShowLogo(event.target.checked)} type="checkbox" />
+          نمایش لوگو در ویدیو
         </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-[#c5c1b6]">
-            اندازه لوگو
-            <input className="mt-1 w-full" max={180} min={40} onChange={(event) => setLogoSize(Number(event.target.value))} type="range" value={logoSize} />
+        {showLogo ? (
+          <>
+            <label className="block text-sm text-[#c5c1b6]">
+              محل قرارگیری لوگو
+              <select
+                className="mt-2 block w-full rounded-xl border border-white/10 bg-[#10100f] px-3 py-3"
+                onChange={(event) => setLogoPosition(event.target.value as typeof logoPosition)}
+                value={logoPosition}
+              >
+                <option value="top-left">بالا چپ</option>
+                <option value="top-right">بالا راست</option>
+                <option value="bottom-left">پایین چپ</option>
+                <option value="bottom-right">پایین راست</option>
+              </select>
+            </label>
+            <label className="block text-sm text-[#c5c1b6]">
+              لوگو
+              <input
+                accept="image/png,image/jpeg,image/webp"
+                className="mt-2 block w-full text-sm"
+                onChange={(event) => chooseLogo(event.target.files?.[0])}
+                type="file"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs text-[#c5c1b6]">
+                اندازه لوگو
+                <input className="mt-1 w-full" max={180} min={40} onChange={(event) => setLogoSize(Number(event.target.value))} type="range" value={logoSize} />
+              </label>
+              <label className="text-xs text-[#c5c1b6]">
+                شفافیت
+                <input className="mt-1 w-full" max={100} min={10} onChange={(event) => setLogoOpacity(Number(event.target.value))} type="range" value={logoOpacity} />
+              </label>
+            </div>
+          </>
+        ) : null}
+        <div className="grid gap-2">
+          <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
+            <input checked={showPreroll} onChange={(event) => setShowPreroll(event.target.checked)} type="checkbox" />
+            فعال‌سازی تبلیغ اول ویدیو (Pre-roll)
           </label>
-          <label className="text-xs text-[#c5c1b6]">
-            شفافیت
-            <input className="mt-1 w-full" max={100} min={10} onChange={(event) => setLogoOpacity(Number(event.target.value))} type="range" value={logoOpacity} />
+          <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
+            <input checked={showPostroll} onChange={(event) => setShowPostroll(event.target.checked)} type="checkbox" />
+            فعال‌سازی تبلیغ آخر ویدیو (Post-roll)
           </label>
         </div>
+        <button
+          className="w-full rounded-xl border border-[#d6ad56]/30 px-4 py-3 text-sm text-[#e2c16d]"
+          onClick={() => void saveEditorSettings()}
+          type="button"
+        >
+          ذخیره تنظیمات ریلز
+        </button>
         <label className="block text-sm text-[#c5c1b6]">
           متن روی ویدیو
           <input className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2" onChange={(event) => setText(event.target.value)} value={text} />

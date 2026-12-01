@@ -40,6 +40,9 @@ export default async function ReelsPage() {
     subtitleFont: reelSettings ? String(reelSettings.subtitle_font) : "Vazirmatn, Arial",
     subtitleSize: reelSettings ? Number(reelSettings.subtitle_size) : 34,
     subtitleColor: reelSettings ? String(reelSettings.subtitle_color) : "#ffffff",
+    showPreroll: reelSettings ? Number(reelSettings.show_preroll) === 1 : true,
+    showPostroll: reelSettings ? Number(reelSettings.show_postroll) === 1 : true,
+    allowDownload: reelSettings ? Number(reelSettings.allow_download) === 1 : true,
   };
   return (
     <section>
