@@ -45,25 +45,27 @@ const fallbackDefaultStore: StorefrontStore = {
   enabledModules: ["ecommerce", "gallery"],
 };
 
-let warnedAboutBuildFallback = false;
+let warnedAboutFallback = false;
 
 async function getStorefrontDatabase(): Promise<StorefrontDatabase | null> {
   try {
     return await getDbClient();
   } catch (error) {
-    if (
-      process.env.NEXT_PHASE !== "phase-production-build" ||
-      !(error instanceof Error) ||
-      error.message !== "Missing required environment variable: TURSO_DATABASE_URL"
-    ) {
+    const isMissingDatabaseEnv =
+      error instanceof Error &&
+      (
+        error.message === "Missing required environment variable: TURSO_DATABASE_URL" ||
+        error.message === "Missing required environment variable: TURSO_AUTH_TOKEN"
+      );
+    if (!isMissingDatabaseEnv) {
       throw error;
     }
 
-    if (!warnedAboutBuildFallback) {
+    if (!warnedAboutFallback) {
       console.warn(
-        "TURSO_DATABASE_URL is missing during the production build; using fallback storefront data.",
+        "Turso environment variables are missing; using fallback storefront data.",
       );
-      warnedAboutBuildFallback = true;
+      warnedAboutFallback = true;
     }
     return null;
   }
@@ -144,6 +146,13 @@ export async function getStoreBySlug(
 
   const rawName = String(row.name);
   const tenantId = String(row.id);
+  let enabledModules: ReturnType<typeof parseTenantModules> = [];
+  try {
+    enabledModules = parseTenantModules(row.enabled_modules);
+  } catch {
+    enabledModules = [];
+  }
+
   return {
     id: tenantId,
     slug: tenantId.toLowerCase() === DEFAULT_TENANT_ID
@@ -169,7 +178,7 @@ export async function getStoreBySlug(
     templateId: readTemplateId(row.template_id),
     businessType:
       row.business_type === null ? null : String(row.business_type),
-    enabledModules: parseTenantModules(row.enabled_modules),
+    enabledModules,
   };
 }
 
