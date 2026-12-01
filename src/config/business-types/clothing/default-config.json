@@ -1,0 +1,27 @@
+{
+  "id": "clothing",
+  "group": "retail",
+  "label": "پوشاک",
+  "template_id": "minimal",
+  "hero_style": "beauty",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#b34a76",
+    "background": "#fff5f8",
+    "text": "#3a1a28",
+    "accent": "#e59ab8",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "پوشاک",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "جدیدترین مدل‌های پوشاک زنانه، مردانه و بچگانه با سایزبندی کامل.",
+    "cta_label": "دیدن محصولات"
+  }
+}

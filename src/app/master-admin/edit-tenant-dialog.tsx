@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { updateTenant, type TenantActionState } from "./actions";
+import BusinessModulesFields from "./business-modules-fields";
+import type { BusinessCategoryOption } from "@/lib/business-categories";
 import ThemeSettingsFields from "./theme-settings-fields";
+import { useHistoryDialog } from "./use-history-dialog";
 import type { ThemeSettings } from "@/lib/theme-settings";
 import type { TenantModule } from "@/lib/tenant-modules";
 
 type Props = {
+  categories: BusinessCategoryOption[];
   tenant: {
     id: string;
     name: string;
@@ -35,8 +39,8 @@ type Props = {
 
 const initialState: TenantActionState = {};
 
-export default function EditTenantDialog({ tenant }: Props) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function EditTenantDialog({ tenant, categories }: Props) {
+  const { isOpen, open, close } = useHistoryDialog(`edit-tenant-${tenant.id}`);
   const [state, formAction, pending] = useActionState(
     updateTenant,
     initialState,
@@ -47,7 +51,7 @@ export default function EditTenantDialog({ tenant }: Props) {
     <>
       <button
         className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#d6ad56] transition hover:bg-white/[0.04]"
-        onClick={() => setIsOpen(true)}
+        onClick={open}
         type="button"
       >
         ویرایش و تنظیم دامنه
@@ -75,7 +79,7 @@ export default function EditTenantDialog({ tenant }: Props) {
               <button
                 aria-label="بستن پنجره"
                 className="rounded-lg p-2 text-[#969387] hover:bg-white/[0.06]"
-                onClick={() => setIsOpen(false)}
+                onClick={close}
                 type="button"
               >
                 ×
@@ -145,10 +149,6 @@ export default function EditTenantDialog({ tenant }: Props) {
                   <textarea className={`${inputClass} min-h-24 py-3`} defaultValue={tenant.description} maxLength={5000} name="description" rows={3} />
                 </label>
                 <label className="block text-sm text-[#c5c1b6]">
-                  نوع کسب‌وکار
-                  <input className={inputClass} defaultValue={tenant.businessType} maxLength={120} name="business_type" />
-                </label>
-                <label className="block text-sm text-[#c5c1b6]">
                   لوگو (URL)
                   <input className={inputClass} defaultValue={tenant.logoUrl} name="logo_url" type="url" />
                 </label>
@@ -201,16 +201,12 @@ export default function EditTenantDialog({ tenant }: Props) {
                     <input className={inputClass} defaultValue={tenant.kycData.address} maxLength={1000} name="kyc_address" placeholder="نشانی کسب‌وکار" />
                   </div>
                 </fieldset>
-                <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
-                  <legend className="px-2 text-sm font-medium text-[#e5e0d4]">ماژول‌های فعال</legend>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <ModuleOption checked={tenant.enabledModules.includes("ecommerce")} label="فروشگاه و سبد خرید" value="ecommerce" />
-                    <ModuleOption checked={tenant.enabledModules.includes("booking")} label="رزرو و نوبت‌دهی" value="booking" />
-                    <ModuleOption checked={tenant.enabledModules.includes("gallery")} label="گالری تصاویر" value="gallery" />
-                    <ModuleOption checked={tenant.enabledModules.includes("tourism")} label="گردشگری" value="tourism" />
-                    <ModuleOption checked={tenant.enabledModules.includes("corporate")} label="شرکتی" value="corporate" />
-                  </div>
-                </fieldset>
+                <BusinessModulesFields
+                  categories={categories}
+                  initialModules={tenant.enabledModules}
+                  initialType={tenant.businessType}
+                  inputClass={inputClass}
+                />
               </div>
               <ThemeSettingsFields defaultValue={tenant.themeSettings} />
               <label className="block">
@@ -282,7 +278,7 @@ export default function EditTenantDialog({ tenant }: Props) {
                 </button>
                 <button
                   className="h-11 rounded-xl border border-white/10 px-4 text-sm text-[#c7c3b9] hover:bg-white/[0.05]"
-                  onClick={() => setIsOpen(false)}
+                  onClick={close}
                   type="button"
                 >
                   بستن
@@ -298,20 +294,3 @@ export default function EditTenantDialog({ tenant }: Props) {
 
 const inputClass =
   "mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60";
-
-function ModuleOption({
-  value,
-  label,
-  checked,
-}: {
-  value: TenantModule;
-  label: string;
-  checked: boolean;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
-      <input defaultChecked={checked} name="enabled_modules" type="checkbox" value={value} />
-      {label}
-    </label>
-  );
-}

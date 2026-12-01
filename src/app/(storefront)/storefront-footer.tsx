@@ -39,7 +39,9 @@ export default async function StorefrontFooter({
           </Link>
           <p className="mt-2 max-w-xl text-sm leading-7 text-[#8f8c81]">
             {store.description ||
-              "زیبایی ماندگار طلا را با انتخابی دقیق و تجربه‌ای مطمئن همراه کنید."}
+              (store.enabledModules.includes("gold_prices")
+                ? "زیبایی ماندگار طلا را با انتخابی دقیق و تجربه‌ای مطمئن همراه کنید."
+                : "")}
           </p>
           <nav aria-label="پیوندهای فروشگاه" className="mt-4 flex flex-wrap gap-4 text-xs text-[#aaa79b]">
             <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/contact`}>تماس با ما</Link>

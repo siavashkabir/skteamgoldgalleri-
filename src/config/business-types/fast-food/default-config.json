@@ -1,0 +1,28 @@
+{
+  "id": "fast-food",
+  "group": "local",
+  "label": "فست‌فود",
+  "template_id": "classic",
+  "hero_style": "food",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#c2491d",
+    "background": "#fff6ec",
+    "text": "#3a1d10",
+    "accent": "#e8a04a",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "فست‌فود",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "سفارش آنلاین سریع، داغ و خوشمزه با ارسال به در منزل.",
+    "cta_label": "دیدن محصولات"
+  }
+}

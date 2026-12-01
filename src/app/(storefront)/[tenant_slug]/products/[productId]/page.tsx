@@ -1,14 +1,36 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { getStoreBySlug, getVisibleProduct } from "@/lib/storefront-data";
+import { storefrontMetadata } from "@/lib/storefront-seo";
 import AddToCartButton from "../../../product-actions";
 import ProductDescription from "../../../product-description";
 import ProductReviews, { type ProductReview } from "../../../product-reviews";
 
+export async function generateMetadata({
+  params,
+  pathPrefix,
+}: {
+  params: Promise<{ tenant_slug: string; productId: string }>;
+  pathPrefix?: string;
+}): Promise<Metadata> {
+  const { tenant_slug: slug, productId } = await params;
+  const store = await getStoreBySlug(slug);
+  if (!store) {
+    return {};
+  }
+  const product = await getVisibleProduct(store.id, productId);
+  return storefrontMetadata(store, {
+    title: product?.name,
+    description: product?.description,
+    image: product?.imageUrl,
+    path: `${pathPrefix ?? `/${slug}`}/products/${encodeURIComponent(productId)}`,
+  });
+}
 
 export default function ProductDetailsPage(
   props: PageProps<"/[tenant_slug]/products/[productId]">,

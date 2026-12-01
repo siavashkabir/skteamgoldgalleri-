@@ -1,0 +1,27 @@
+{
+  "id": "perfume",
+  "group": "retail",
+  "label": "عطر و ادکلن",
+  "template_id": "minimal",
+  "hero_style": "beauty",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#b34a76",
+    "background": "#fff5f8",
+    "text": "#3a1a28",
+    "accent": "#e59ab8",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "عطر و ادکلن",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "عطرها و ادکلن‌های اورجینال برای هر سلیقه و هر مناسبت.",
+    "cta_label": "دیدن محصولات"
+  }
+}

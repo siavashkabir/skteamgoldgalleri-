@@ -1,0 +1,29 @@
+{
+  "id": "building-painting",
+  "group": "building",
+  "label": "نقاشی ساختمان",
+  "template_id": "corporate",
+  "hero_style": "building",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#1f6f5c",
+    "background": "#f3f6f4",
+    "text": "#16302a",
+    "accent": "#5aa88f",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "نقاشی ساختمان",
+    "hero_subtitle": "همراهی مطمئن از مشاوره تا تحویل، با نمونه‌کارهای واقعی",
+    "description": "نقاشی داخلی و نمای ساختمان با مصالح مرغوب و اجرای تمیز.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "metal-fabrication",
+  "group": "technical",
+  "label": "ساخت مصنوعات فلزی (درب، پنجره، اسکلت، سوله)",
+  "template_id": "corporate",
+  "hero_style": "tech",
+  "recommended_modules": [
+    "gallery"
+  ],
+  "allowed_modules": [
+    "gallery",
+    "booking",
+    "ecommerce",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#2f6fb3",
+    "background": "#0f1722",
+    "text": "#e8eef7",
+    "accent": "#5ea0e0",
+    "card": "#182436"
+  },
+  "content": {
+    "hero_title": "ساخت مصنوعات فلزی (درب، پنجره، اسکلت، سوله)",
+    "hero_subtitle": "خدمات تخصصی، دقیق و تضمین‌شده برای نیازهای فنی و صنعتی شما",
+    "description": "ساخت و نصب درب، پنجره، اسکلت و سوله فلزی با رعایت استانداردهای ایمنی.",
+    "cta_label": "دیدن نمونه‌کارها"
+  }
+}

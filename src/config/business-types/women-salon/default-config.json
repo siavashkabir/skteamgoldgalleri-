@@ -1,0 +1,29 @@
+{
+  "id": "women-salon",
+  "group": "local",
+  "label": "آرایشگاه زنانه",
+  "template_id": "classic",
+  "hero_style": "beauty",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#b34a76",
+    "background": "#fff5f8",
+    "text": "#3a1a28",
+    "accent": "#e59ab8",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "آرایشگاه زنانه",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "رنگ، مش، کوتاهی و خدمات زیبایی عروس با رزرو آنلاین نوبت.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

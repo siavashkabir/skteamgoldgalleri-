@@ -1,10 +1,23 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getWwwRedirectHost } from "@/lib/www-redirect";
 import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
 
-export const runtime = "experimental-edge";
+export const runtime = "nodejs";
 
 export async function middleware(request: NextRequest) {
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  const wwwHost = getWwwRedirectHost(host);
+  if (wwwHost) {
+    const target = request.nextUrl.clone();
+    target.host = wwwHost;
+    target.port = "";
+    target.protocol = "https:";
+    // 301 for navigations; 308 keeps the method/body of non-GET requests.
+    const permanent = request.method === "GET" || request.method === "HEAD";
+    return NextResponse.redirect(target, permanent ? 301 : 308);
+  }
+
   const pathname = request.nextUrl.pathname;
   const isAdminRoute =
     pathname === "/admin" ||
@@ -47,5 +60,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/master-admin/:path*", "/admin/:path*"],
+  matcher: ["/((?!_next/).*)"],
 };

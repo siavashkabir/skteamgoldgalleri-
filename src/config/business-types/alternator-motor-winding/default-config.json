@@ -1,0 +1,29 @@
+{
+  "id": "alternator-motor-winding",
+  "group": "technical",
+  "label": "سیم‌پیچی دینام و الکتروموتور",
+  "template_id": "corporate",
+  "hero_style": "tech",
+  "recommended_modules": [
+    "gallery"
+  ],
+  "allowed_modules": [
+    "gallery",
+    "booking",
+    "ecommerce",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#2f6fb3",
+    "background": "#0f1722",
+    "text": "#e8eef7",
+    "accent": "#5ea0e0",
+    "card": "#182436"
+  },
+  "content": {
+    "hero_title": "سیم‌پیچی دینام و الکتروموتور",
+    "hero_subtitle": "خدمات تخصصی، دقیق و تضمین‌شده برای نیازهای فنی و صنعتی شما",
+    "description": "سیم‌پیچی و تعمیر دینام و الکتروموتور با مس درجه‌یک، تست زیر بار و گارانتی کار.",
+    "cta_label": "دیدن نمونه‌کارها"
+  }
+}

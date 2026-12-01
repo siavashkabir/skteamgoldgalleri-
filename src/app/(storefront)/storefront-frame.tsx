@@ -37,7 +37,7 @@ export default async function StorefrontFrame({
   const warning = getSubscriptionWarning(store.status, store.expiryDate);
 
   return (
-    <MarketPriceProvider>
+    <MarketPriceGate enabled={store.enabledModules.includes("gold_prices")}>
       <div
         className={`storefront-theme template-${store.templateId} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
         style={themeStyle}
@@ -89,8 +89,19 @@ export default async function StorefrontFrame({
           )}
         </div>
       </div>
-    </MarketPriceProvider>
+    </MarketPriceGate>
   );
+}
+
+// Only gold tenants poll the gold price API.
+function MarketPriceGate({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: ReactNode;
+}) {
+  return enabled ? <MarketPriceProvider>{children}</MarketPriceProvider> : children;
 }
 
 function getTemplatePalette(

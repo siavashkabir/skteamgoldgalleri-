@@ -1,13 +1,20 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { createTenant, type TenantActionState } from "./actions";
+import BusinessModulesFields from "./business-modules-fields";
+import type { BusinessCategoryOption } from "@/lib/business-categories";
 import ThemeSettingsFields from "./theme-settings-fields";
+import { useHistoryDialog } from "./use-history-dialog";
 
 const initialState: TenantActionState = {};
 
-export default function AddTenantDialog() {
-  const [isOpen, setIsOpen] = useState(false);
+export default function AddTenantDialog({
+  categories,
+}: {
+  categories: BusinessCategoryOption[];
+}) {
+  const { isOpen, open, close } = useHistoryDialog("add-tenant");
   const [state, formAction, pending] = useActionState(
     createTenant,
     initialState,
@@ -17,7 +24,7 @@ export default function AddTenantDialog() {
     <>
       <button
         className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#d6ad56] px-4 text-sm font-semibold text-[#211a0d] shadow-[0_6px_20px_rgba(214,173,86,0.12)] transition hover:bg-[#e2bf70] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2bf70]"
-        onClick={() => setIsOpen(true)}
+        onClick={open}
         type="button"
       >
         <PlusIcon />
@@ -50,7 +57,7 @@ export default function AddTenantDialog() {
               <button
                 aria-label="بستن پنجره"
                 className="rounded-lg p-2 text-[#969387] transition hover:bg-white/[0.06] hover:text-white"
-                onClick={() => setIsOpen(false)}
+                onClick={close}
                 type="button"
               >
                 <CloseIcon />
@@ -100,10 +107,6 @@ export default function AddTenantDialog() {
               </label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm text-[#c5c1b6]">
-                  نوع کسب‌وکار
-                  <input className={inputClass} maxLength={120} name="business_type" placeholder="فروشگاه، کلینیک، گردشگری..." />
-                </label>
-                <label className="text-sm text-[#c5c1b6]">
                   لوگوی فروشگاه
                   <input accept="image/jpeg,image/png,image/webp,image/avif" className={`${inputClass} h-auto py-2`} name="logo_file" type="file" />
                 </label>
@@ -117,16 +120,9 @@ export default function AddTenantDialog() {
                   <input className={inputClass} maxLength={1000} name="kyc_address" placeholder="نشانی کسب‌وکار" />
                 </div>
               </fieldset>
-              <fieldset className="rounded-xl border border-white/[0.08] p-4">
-                <legend className="px-2 text-sm font-medium text-[#e5e0d4]">ماژول‌های فعال</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ModuleOption defaultChecked label="فروشگاه و سبد خرید" value="ecommerce" />
-                  <ModuleOption label="رزرو و نوبت‌دهی" value="booking" />
-                  <ModuleOption defaultChecked label="گالری تصاویر" value="gallery" />
-                  <ModuleOption label="گردشگری" value="tourism" />
-                  <ModuleOption label="شرکتی" value="corporate" />
-                </div>
-              </fieldset>
+              <div className="grid gap-4">
+                <BusinessModulesFields categories={categories} inputClass={inputClass} />
+              </div>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="text-sm text-[#c5c1b6]">
                   قالب فروشگاه
@@ -183,7 +179,7 @@ export default function AddTenantDialog() {
                 </button>
                 <button
                   className="h-11 rounded-xl border border-white/10 px-4 text-sm font-medium text-[#c7c3b9] transition hover:bg-white/[0.05]"
-                  onClick={() => setIsOpen(false)}
+                  onClick={close}
                   type="button"
                 >
                   انصراف
@@ -199,23 +195,6 @@ export default function AddTenantDialog() {
 
 const inputClass =
   "mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60";
-
-function ModuleOption({
-  value,
-  label,
-  defaultChecked = false,
-}: {
-  value: string;
-  label: string;
-  defaultChecked?: boolean;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
-      <input defaultChecked={defaultChecked} name="enabled_modules" type="checkbox" value={value} />
-      {label}
-    </label>
-  );
-}
 
 function PlusIcon() {
   return (

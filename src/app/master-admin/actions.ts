@@ -11,6 +11,7 @@ import {
   isThemeColor,
   type ThemeSettings,
 } from "@/lib/theme-settings";
+import { filterModulesForBusiness } from "@/lib/business-categories";
 import {
   TENANT_MODULES,
   type TenantModule,
@@ -32,7 +33,10 @@ export async function createTenant(
   const ownerEmail = readText(formData, "owner_email").toLowerCase();
   const templateId = readTemplateId(formData);
   const businessType = readText(formData, "business_type");
-  const enabledModules = readTenantModules(formData);
+  const enabledModules = filterForBusiness(
+    businessType,
+    readTenantModules(formData),
+  );
   const status = readTenantStatus(formData);
   const expiryDate = readExpiryDate(formData);
   const name = typeof nameEntry === "string" ? nameEntry.trim() : "";
@@ -115,7 +119,10 @@ export async function updateTenant(
   const ownerEmail = readText(formData, "owner_email").toLowerCase();
   const templateId = readTemplateId(formData);
   const businessType = readText(formData, "business_type");
-  const enabledModules = readTenantModules(formData);
+  const enabledModules = filterForBusiness(
+    businessType,
+    readTenantModules(formData),
+  );
   const logoUrl = readText(formData, "logo_url");
   const heroTitle = readText(formData, "hero_title");
   const heroSubtitle = readText(formData, "hero_subtitle");
@@ -499,6 +506,13 @@ function readTemplateId(
     templateId === "corporate"
     ? templateId
     : null;
+}
+
+function filterForBusiness(
+  businessType: string,
+  modules: TenantModule[] | null,
+): TenantModule[] | null {
+  return modules && filterModulesForBusiness(businessType, modules);
 }
 
 function readTenantModules(formData: FormData): TenantModule[] | null {

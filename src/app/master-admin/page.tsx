@@ -5,6 +5,7 @@ import {
   DEFAULT_STORE_SLUG,
   DEFAULT_TENANT_ID,
 } from "@/lib/storefront-types";
+import { getBusinessCategoryOptions } from "@/lib/business-categories";
 import AddTenantDialog from "./add-tenant-dialog";
 import EditTenantDialog from "./edit-tenant-dialog";
 import PlatformSettingsForm from "./platform-settings-form";
@@ -58,6 +59,7 @@ export default function MasterAdminPage() {
 }
 
 async function MasterAdminContent() {
+  const businessCategories = getBusinessCategoryOptions();
   const { email: accountEmail } = await getSuperAdminContext();
 
   const [result, platformResult, masterSettingsResult, toolsResult] = await Promise.all([
@@ -233,7 +235,7 @@ async function MasterAdminContent() {
                   وضعیت فروشگاه‌های متصل به پنل خود را بررسی کنید.
                 </p>
               </div>
-              <AddTenantDialog />
+              <AddTenantDialog categories={businessCategories} />
             </section>
 
             <section
@@ -407,7 +409,7 @@ async function MasterAdminContent() {
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-2">
-                              <EditTenantDialog tenant={tenant} />
+                              <EditTenantDialog categories={businessCategories} tenant={tenant} />
                               <form action={impersonateTenant}>
                                 <input name="tenant_id" type="hidden" value={tenant.id} />
                                 <button
@@ -437,7 +439,7 @@ async function MasterAdminContent() {
                     کنید.
                   </p>
                   <div className="mt-5">
-                    <AddTenantDialog />
+                    <AddTenantDialog categories={businessCategories} />
                   </div>
                 </div>
               )}

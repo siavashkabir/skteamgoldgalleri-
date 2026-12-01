@@ -1,0 +1,29 @@
+{
+  "id": "kindergarten",
+  "group": "education",
+  "label": "مهدکودک",
+  "template_id": "classic",
+  "hero_style": "wellness",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#247a9b",
+    "background": "#f1f8fb",
+    "text": "#153342",
+    "accent": "#5bb8c7",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "مهدکودک",
+    "hero_subtitle": "یادگیری اصولی با مدرسان مجرب و کلاس‌های متناسب با سطح شما",
+    "description": "محیطی امن، شاد و آموزشی برای رشد کودک شما با مربیان دلسوز و آموزش‌دیده.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

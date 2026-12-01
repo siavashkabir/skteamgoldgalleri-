@@ -104,7 +104,7 @@ export default function StorefrontHeader({
           </Link>
         </nav>
       </div>
-      {hasEcommerce ? <LivePriceWidget /> : null}
+      {store.enabledModules.includes("gold_prices") ? <LivePriceWidget /> : null}
     </header>
   );
 }

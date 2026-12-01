@@ -1,0 +1,29 @@
+{
+  "id": "banquet-hall",
+  "group": "local",
+  "label": "تالار پذیرایی",
+  "template_id": "classic",
+  "hero_style": "jewel",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#d4af37",
+    "background": "#0a0a0a",
+    "text": "#ffffff",
+    "accent": "#e2c16d",
+    "card": "#151514"
+  },
+  "content": {
+    "hero_title": "تالار پذیرایی",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "تالار مجلل برای عروسی و مراسم؛ ثبت رزرو و مشاهده نمونه مراسم‌ها.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "flowers-plants",
+  "group": "retail",
+  "label": "گل و گیاه",
+  "template_id": "minimal",
+  "hero_style": "craft",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#8a5a2b",
+    "background": "#f7efe3",
+    "text": "#3b2a17",
+    "accent": "#c28e4f",
+    "card": "#fffaf1"
+  },
+  "content": {
+    "hero_title": "گل و گیاه",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "دسته‌گل، گلدان و گیاهان آپارتمانی تازه با تحویل در همان روز.",
+    "cta_label": "دیدن محصولات"
+  }
+}

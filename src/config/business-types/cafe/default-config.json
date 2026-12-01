@@ -1,0 +1,29 @@
+{
+  "id": "cafe",
+  "group": "local",
+  "label": "کافه",
+  "template_id": "classic",
+  "hero_style": "food",
+  "recommended_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#c2491d",
+    "background": "#fff6ec",
+    "text": "#3a1d10",
+    "accent": "#e8a04a",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "کافه",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "قهوه تازه، دسر خانگی و فضایی گرم برای لحظه‌های خوب.",
+    "cta_label": "دیدن محصولات"
+  }
+}

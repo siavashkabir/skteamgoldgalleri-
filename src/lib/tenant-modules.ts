@@ -4,6 +4,7 @@ export const TENANT_MODULES = [
   "gallery",
   "tourism",
   "corporate",
+  "gold_prices",
 ] as const;
 
 export type TenantModule = (typeof TENANT_MODULES)[number];
@@ -34,3 +35,12 @@ export function hasTenantModule(
 ): boolean {
   return modules.includes(module);
 }
+
+export const TENANT_MODULE_LABELS: Record<TenantModule, string> = {
+  ecommerce: "فروشگاه و سبد خرید",
+  booking: "رزرو و نوبت‌دهی آنلاین",
+  gallery: "گالری و سفارش اختصاصی",
+  tourism: "گردشگری",
+  corporate: "شرکتی",
+  gold_prices: "قیمت لحظه‌ای طلا",
+};

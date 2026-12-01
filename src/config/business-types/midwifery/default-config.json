@@ -1,0 +1,29 @@
+{
+  "id": "midwifery",
+  "group": "health",
+  "label": "مامایی",
+  "template_id": "medical",
+  "hero_style": "wellness",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#247a9b",
+    "background": "#f1f8fb",
+    "text": "#153342",
+    "accent": "#5bb8c7",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "مامایی",
+    "hero_subtitle": "مراقبت حرفه‌ای در محیطی آرام؛ همین حالا نوبت خود را رزرو کنید",
+    "description": "مراقبت‌های بارداری، زایمان و پس از زایمان با همراهی ماما در تمام مراحل.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

@@ -8,6 +8,7 @@ import {
   type StorefrontProduct,
   type StorefrontStore,
 } from "@/lib/storefront-types";
+import { filterModulesForBusiness } from "@/lib/business-categories";
 import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
@@ -38,7 +39,7 @@ const fallbackDefaultStore: StorefrontStore = {
   expiryDate: null,
   templateId: "luxury",
   businessType: null,
-  enabledModules: ["ecommerce", "gallery"],
+  enabledModules: ["ecommerce", "gallery", "gold_prices"],
 };
 
 let warnedAboutBuildFallback = false;
@@ -112,6 +113,8 @@ export async function getStoreBySlug(
 
   const rawName = String(row.name);
   const tenantId = String(row.id);
+  const businessType =
+    row.business_type === null ? null : String(row.business_type);
   return {
     id: tenantId,
     slug: tenantId.toLowerCase() === DEFAULT_TENANT_ID
@@ -140,9 +143,11 @@ export async function getStoreBySlug(
     status: readTenantStatus(row.status),
     expiryDate: row.expiry_date === null ? null : String(row.expiry_date),
     templateId: readTemplateId(row.template_id),
-    businessType:
-      row.business_type === null ? null : String(row.business_type),
-    enabledModules: parseTenantModules(row.enabled_modules),
+    businessType,
+    enabledModules: filterModulesForBusiness(
+      businessType,
+      parseTenantModules(row.enabled_modules),
+    ),
   };
 }
 
@@ -157,10 +162,12 @@ export async function getStoreSlugByDomain(host: string): Promise<string | null>
     return null;
   }
 
+  // example.com and www.example.com resolve to the same tenant.
+  const bareHost = normalizedHost.replace(/^www\./, "");
   const result = await db.execute({
     sql: `SELECT id FROM tenants
-          WHERE lower(COALESCE(domain, '')) = ? LIMIT 1`,
-    args: [normalizedHost],
+          WHERE lower(COALESCE(domain, '')) IN (?, ?)`,
+    args: [bareHost, `www.${bareHost}`],
   });
   if (result.rows.length !== 1) {
     return null;

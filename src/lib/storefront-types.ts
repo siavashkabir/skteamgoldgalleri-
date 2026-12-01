@@ -8,7 +8,9 @@ export type StorefrontStore = {
   id: string;
   slug: string;
   name: string;
+  domain: string | null;
   description: string;
+  showcaseDescription: string | null;
   instagramUrl: string | null;
   telegramUrl: string | null;
   whatsappUrl: string | null;
