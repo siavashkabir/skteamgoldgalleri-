@@ -106,6 +106,9 @@ export default function AddTenantDialog() {
                     <option value="gold">طلا و جواهر</option>
                     <option value="auto_parts">قطعات خودرو</option>
                     <option value="clinic">کلینیک و درمان</option>
+                    <option value="psychology">روانشناسی و مشاوره</option>
+                    <option value="real_estate">املاک</option>
+                    <option value="restaurant">رستوران</option>
                     <option value="tourism">گردشگری</option>
                   </select>
                 </label>
