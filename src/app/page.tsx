@@ -1,19 +1,9 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { getRequestStoreSlug } from "@/lib/request-store";
 import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 
-
-export default function Home() {
-  return (
-    <Suspense fallback={<main className="min-h-screen bg-[#10100f]" />}>
-      <HomeRedirect />
-    </Suspense>
-  );
-}
-
-async function HomeRedirect() {
+export default async function Home() {
   const requestStoreSlug = await getRequestStoreSlug();
   if (requestStoreSlug) {
     redirect(`/${requestStoreSlug}`);
@@ -24,7 +14,7 @@ async function HomeRedirect() {
     redirect(`/${DEFAULT_STORE_SLUG}`);
   }
 
-  return redirect(
+  redirect(
     profile.role === "customer"
       ? "/profile"
       : profile.role === "super_admin"
