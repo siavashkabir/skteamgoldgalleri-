@@ -16,6 +16,7 @@ import PriceCalculator from "../price-calculator";
 import PriceTrends from "../price-trends";
 import TrustBadges from "../trust-badges";
 import HeroSection from "../hero-section";
+import { getTerminology } from "@/config/terminology";
 import BookingForm from "./booking-form";
 
 
@@ -55,6 +56,7 @@ async function StorefrontContent({
     store.enabledModules.includes("tourism");
   const hasGallery = store.enabledModules.includes("gallery");
   const hasGold = store.enabledModules.includes("gold_prices");
+  const t = getTerminology(store.businessType);
   const galleryImages = catalog.products.flatMap((product) =>
     [...product.images, ...(product.imageUrl ? [product.imageUrl] : [])].map(
       (src) => ({ src, alt: product.name }),
@@ -99,8 +101,6 @@ async function StorefrontContent({
     (hasGold
       ? "کالکشن منتخب طلا و جواهر را با دقتی درخور لحظه‌های خاص زندگی کشف کنید."
       : "خدمات و اطلاعات کسب‌وکار ما را در همین صفحه ببینید و با ما در تماس باشید.");
-  const tourismHeroImage =
-    store.themeSettings.bgImageUrl ?? galleryImages[0]?.src ?? null;
 
   return (
     <div>
@@ -117,9 +117,9 @@ async function StorefrontContent({
         }
         ctaLabel={
           hasEcommerce
-            ? "دیدن محصولات"
+            ? t("viewProducts")
             : hasBooking
-              ? "ثبت درخواست"
+              ? "رزرو نوبت"
               : hasGallery
                 ? "دیدن گالری"
                 : "تماس با ما"
@@ -127,7 +127,7 @@ async function StorefrontContent({
         description={heroDescription}
         heroStyle={heroStyle}
         imageAlt={store.name}
-        imageUrl={store.templateId === "tourism" ? tourismHeroImage : null}
+        imageUrl={store.themeSettings.bgImageUrl ?? null}
         subtitle={heroSubtitle}
         title={store.heroTitle || store.name}
       />
@@ -148,9 +148,9 @@ async function StorefrontContent({
         <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="mb-2 text-xs font-medium tracking-wide text-[var(--color-primary)]">
-              کالکشن فروشگاه
+              {t("featuredProducts")}
             </p>
-            <h2 className="text-2xl font-semibold sm:text-3xl">محصولات منتخب</h2>
+            <h2 className="text-2xl font-semibold sm:text-3xl">{t("featuredProducts")}</h2>
           </div>
           <p className="text-xs text-[#858378]">
             {catalog.products.length.toLocaleString("fa-IR")} محصول قابل مشاهده

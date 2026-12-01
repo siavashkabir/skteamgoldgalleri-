@@ -8,6 +8,7 @@ import {
 import StorefrontFooter from "./storefront-footer";
 import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
+import { TerminologyProvider } from "@/config/terminology-context";
 
 export default async function StorefrontFrame({
   children,
@@ -37,9 +38,10 @@ export default async function StorefrontFrame({
   const warning = getSubscriptionWarning(store.status, store.expiryDate);
 
   return (
-    <MarketPriceGate enabled={store.enabledModules.includes("gold_prices")}>
-      <div
-        className={`storefront-theme template-${store.templateId} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
+    <TerminologyProvider businessType={store.businessType}>
+      <MarketPriceGate enabled={store.enabledModules.includes("gold_prices")}>
+        <div
+        className={`storefront-theme template-${store.templateId} glass-${store.themeSettings.glassEffect} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
         style={themeStyle}
       >
         {bgImageUrl ? (
@@ -88,8 +90,9 @@ export default async function StorefrontFrame({
             </>
           )}
         </div>
-      </div>
-    </MarketPriceGate>
+        </div>
+      </MarketPriceGate>
+    </TerminologyProvider>
   );
 }
 

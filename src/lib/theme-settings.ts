@@ -6,6 +6,7 @@ export type ThemeSettings = {
   card: string;
   bgImageUrl: string | null;
   bgOpacity: number;
+  glassEffect: "none" | "subtle" | "strong";
 };
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   card: "#151514",
   bgImageUrl: null,
   bgOpacity: 45,
+  glassEffect: "strong",
 };
 
 const hexColorPattern = /^#[\da-f]{6}$/i;
@@ -44,6 +46,12 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
   const card = parseColor(settings.card, DEFAULT_THEME_SETTINGS.card);
   const bgImageUrl = settings.bgImageUrl;
   const bgOpacity = settings.bgOpacity ?? DEFAULT_THEME_SETTINGS.bgOpacity;
+  const glassEffect =
+    settings.glassEffect === "none" ||
+    settings.glassEffect === "subtle" ||
+    settings.glassEffect === "strong"
+      ? settings.glassEffect
+      : DEFAULT_THEME_SETTINGS.glassEffect;
   if (
     (bgImageUrl !== undefined &&
       bgImageUrl !== null &&
@@ -64,6 +72,7 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
     card,
     bgImageUrl: typeof bgImageUrl === "string" ? bgImageUrl : null,
     bgOpacity,
+    glassEffect,
   };
 }
 

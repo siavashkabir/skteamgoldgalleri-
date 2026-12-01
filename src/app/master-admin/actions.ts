@@ -426,7 +426,10 @@ async function readThemeSettings(
   const accent = readText(formData, "theme_accent");
   const card = readText(formData, "theme_card");
   const existingImage = readText(formData, "theme_bg_image_url");
-  const opacity = Number(readText(formData, "theme_bg_opacity"));
+  const opacityText = readText(formData, "theme_bg_opacity");
+  const opacity = opacityText ? Number(opacityText) : 45;
+  const glassEffectText = readText(formData, "theme_glass_effect");
+  const glassEffect = glassEffectText || "strong";
   const image = formData.get("theme_bg_image");
   if (
     !isThemeColor(primary) ||
@@ -434,6 +437,7 @@ async function readThemeSettings(
     !isThemeColor(text) ||
     !isThemeColor(accent) ||
     !isThemeColor(card) ||
+    !["none", "subtle", "strong"].includes(glassEffect) ||
     !Number.isInteger(opacity) ||
     opacity < 0 ||
     opacity > 100
@@ -481,7 +485,16 @@ async function readThemeSettings(
     return { theme: null };
   }
   return {
-    theme: { primary, background, text, accent, card, bgImageUrl, bgOpacity: opacity },
+    theme: {
+      primary,
+      background,
+      text,
+      accent,
+      card,
+      bgImageUrl,
+      bgOpacity: opacity,
+      glassEffect: glassEffect as "none" | "subtle" | "strong",
+    },
   };
 }
 

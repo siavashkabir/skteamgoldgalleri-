@@ -20,7 +20,8 @@
     "generate:business-configs": "node scripts/generate-business-configs.mjs",
     "db:init-storage": "node --env-file=.env.local scripts/init-storage.mjs",
     "db:seed-admin": "node --env-file=.env.local scripts/seed-admin.mjs",
-    "db:seed-products": "node --env-file=.env.local scripts/seed-products.mjs"
+    "db:seed-products": "node --env-file=.env.local scripts/seed-products.mjs",
+    "db:fix-tenants": "node --env-file=.env.local fix-db.js"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

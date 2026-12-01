@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getTenantAdminContext } from "@/lib/admin-context";
+import { getTerminology } from "@/config/terminology";
 
-const canDo = [
-  "افزودن، ویرایش و مدیریت موجودی و مشخصات محصولات",
-  "ساخت دسته‌بندی و سازمان‌دهی محصولات",
+const getCanDo = (products: string) => [
+  `افزودن، ویرایش و مدیریت مشخصات ${products}`,
+  `ساخت دسته‌بندی و سازمان‌دهی ${products}`,
   "مشاهده سفارش‌ها و درخواست‌های اختصاصی مشتریان",
   "مشاهده فهرست مشتریان و تاریخچه سفارش‌های هر مشتری",
   "ویرایش اطلاعات تماس، نشانی و شبکه‌های اجتماعی",
@@ -18,6 +19,8 @@ const cannotDo = [
 
 export default async function TenantGuidePage() {
   const context = await getTenantAdminContext();
+  const t = getTerminology(context.businessType);
+  const canDo = getCanDo(t("products"));
   const hasEcommerce =
     context.role === "super_admin" ||
     context.enabledModules.includes("ecommerce");
@@ -35,7 +38,7 @@ export default async function TenantGuidePage() {
       <p className="text-sm font-medium text-[#d6ad56]">راهنمای فروشگاه</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">امکانات پنل مدیریت</h1>
       <p className="mt-3 text-sm leading-7 text-[#969387]">
-        این پنل برای مدیریت روزمره محصولات و سفارش‌های فروشگاه شما طراحی شده است.
+        این پنل برای مدیریت روزمره {t("products")} و سفارش‌های فروشگاه شما طراحی شده است.
       </p>
       <div className="mt-7 grid gap-5">
         <article className="rounded-2xl border border-emerald-300/15 bg-emerald-300/[0.04] p-5 sm:p-6">
@@ -52,7 +55,7 @@ export default async function TenantGuidePage() {
         </article>
       </div>
       <Link className="mt-6 inline-flex rounded-xl bg-[#d6ad56] px-4 py-3 text-sm font-semibold text-[#211a0d]" href={destination}>
-        {hasEcommerce ? "رفتن به مدیریت محصولات" : hasBookings ? "مدیریت درخواست‌های رزرو" : "تنظیمات فروشگاه"}
+        {hasEcommerce ? `رفتن به مدیریت ${t("products")}` : hasBookings ? "مدیریت درخواست‌های رزرو" : "تنظیمات فروشگاه"}
       </Link>
     </section>
   );

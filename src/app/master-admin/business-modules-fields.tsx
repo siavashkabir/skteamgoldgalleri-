@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  BUSINESS_GROUP_LABELS,
   type BusinessCategoryOption,
 } from "@/lib/business-categories";
 import {
@@ -10,6 +9,7 @@ import {
   TENANT_MODULE_LABELS,
   type TenantModule,
 } from "@/lib/tenant-modules";
+import { BUSINESS_TYPES } from "@/lib/tenant-features";
 
 const CUSTOM = "__custom__";
 const NONE = "";
@@ -26,16 +26,37 @@ export default function BusinessModulesFields({
   inputClass: string;
 }) {
   const savedType = initialType.trim();
+  const initialDefinition = BUSINESS_TYPES.find(
+    (item) => item.code === savedType || item.label === savedType,
+  );
   const initialCategory = categories.find(
-    (category) => category.id === savedType || category.label === savedType,
+    (category) =>
+      category.id === savedType ||
+      category.id === initialDefinition?.code ||
+      category.label === savedType ||
+      category.label === initialDefinition?.label,
   );
   const [choice, setChoice] = useState(
-    initialCategory ? initialCategory.id : savedType ? CUSTOM : NONE,
+    initialDefinition
+      ? initialDefinition.code
+      : initialCategory
+        ? initialCategory.id
+        : savedType
+          ? CUSTOM
+          : NONE,
   );
-  const [customType, setCustomType] = useState(initialCategory ? "" : savedType);
+  const [customType, setCustomType] = useState(
+    initialCategory || initialDefinition ? "" : savedType,
+  );
   const [selected, setSelected] = useState<TenantModule[]>(initialModules);
 
-  const category = categories.find((item) => item.id === choice);
+  const selectedDefinition = BUSINESS_TYPES.find((item) => item.code === choice);
+  const category = categories.find(
+    (item) =>
+      item.id === choice ||
+      item.id === selectedDefinition?.code ||
+      item.label === selectedDefinition?.label,
+  );
   // Legacy tenants without a type may already use the gold module.
   const keepsGold = !category && initialModules.includes("gold_prices");
   const allowed = category
@@ -45,7 +66,13 @@ export default function BusinessModulesFields({
 
   function changeType(next: string) {
     setChoice(next);
-    const nextCategory = categories.find((item) => item.id === next);
+    const definition = BUSINESS_TYPES.find((item) => item.code === next);
+    const nextCategory = categories.find(
+      (item) =>
+        item.id === next ||
+        item.id === definition?.code ||
+        item.label === definition?.label,
+    );
     if (nextCategory) {
       setSelected(nextCategory.recommendedModules);
     } else {
@@ -64,14 +91,10 @@ export default function BusinessModulesFields({
             value={choice}
           >
             <option value={NONE}>انتخاب رسته (اختیاری)</option>
-            {Object.entries(BUSINESS_GROUP_LABELS).map(([groupId, groupLabel]) => (
-              <optgroup key={groupId} label={groupLabel}>
-                {categories
-                  .filter((item) => item.group === groupId)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-              </optgroup>
+            {BUSINESS_TYPES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
             ))}
             <option value={CUSTOM}>سایر</option>
           </select>

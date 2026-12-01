@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useTerminology } from "@/config/terminology-context";
 import Link from "next/link";
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -29,6 +30,7 @@ export default function ProductCatalog({
   wishlistedProductIds?: string[];
   isCustomer?: boolean;
 }) {
+  const t = useTerminology();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -132,7 +134,7 @@ export default function ProductCatalog({
   return (
     <>
       <div
-        aria-label="دسته‌بندی محصولات"
+        aria-label={`دسته‌بندی ${t("products")}`}
         className="mb-7 flex gap-2 overflow-x-auto pb-2"
         role="group"
       >
@@ -142,7 +144,7 @@ export default function ProductCatalog({
           onClick={() => selectCategory(null)}
           type="button"
         >
-          همه محصولات
+          {t("allProducts")}
         </button>
         {categoryOptions.map((category) => {
           const filter = categoryFilterValue(category);
@@ -179,10 +181,10 @@ export default function ProductCatalog({
       ) : (
         <div className="rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-5 py-12 text-center text-sm text-[#929085]">
           {safeProducts.length === 0
-            ? "هنوز محصولی در فروشگاه ثبت نشده است."
+            ? t("emptyProducts")
             : selectedFilter
-              ? "در این دسته‌بندی محصولی ثبت نشده است."
-              : "در این دسته‌بندی محصولی ثبت نشده است."}
+              ? t("emptyCategory")
+              : t("emptyCategory")}
         </div>
       )}
     </>
@@ -221,13 +223,14 @@ function ProductCard({
   isWishlisted: boolean;
 }) {
   const { addItem } = useCart();
+  const t = useTerminology();
   const priceAvailable =
     product.price !== null &&
     Number.isFinite(product.price) &&
     product.price > 0;
 
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] transition duration-300 hover:-translate-y-1 hover:border-[var(--color-primary)]/25 hover:shadow-[0_18px_48px_rgba(0,0,0,0.28)]">
+    <article className="glass-card group relative overflow-hidden rounded-2xl transition duration-500 hover:-translate-y-2 hover:[transform:perspective(900px)_rotateX(1deg)_rotateY(-2deg)] hover:border-[var(--color-primary)]/35">
       <WishlistButton
         isSaved={isWishlisted}
         loginPath={
@@ -267,9 +270,9 @@ function ProductCard({
           <h3 className="line-clamp-1 min-h-6 text-sm font-medium text-[var(--color-text)] transition group-hover:text-[var(--color-primary)]">
             {product.name}
           </h3>
-          <p className="mt-1.5 text-[11px] text-[#858378]">
+          <p className="mt-1.5 text-[11px] text-[var(--color-text)]/55">
             {product.weight === null
-              ? "وزن ثبت نشده"
+              ? t("productSpecs")
               : `${product.weight.toLocaleString("fa-IR")} گرم`}
           </p>
           <p aria-label={product.ratingCount ? `امتیاز ${product.ratingAverage?.toFixed(1)} از ۵` : "بدون امتیاز"} className="mt-1.5 text-[11px] text-[var(--color-primary)]">
@@ -280,7 +283,7 @@ function ProductCard({
           <p className="mt-3 min-h-5 text-sm font-semibold text-[var(--color-primary)]">
             {product.price !== null && priceAvailable
               ? formatPrice(product.price)
-              : "قیمت استعلام شود"}
+              : t("priceOnRequest")}
           </p>
         </div>
       </Link>
@@ -291,7 +294,7 @@ function ProductCard({
           onClick={() => addItem(product, store.id, store.slug)}
           type="button"
         >
-          افزودن به سبد
+          {t("addToCart")}
         </button>
       </div>
     </article>

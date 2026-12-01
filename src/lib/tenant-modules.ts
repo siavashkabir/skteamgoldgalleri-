@@ -10,23 +10,29 @@ export const TENANT_MODULES = [
 export type TenantModule = (typeof TENANT_MODULES)[number];
 
 export function parseTenantModules(value: unknown): TenantModule[] {
-  let parsed: unknown;
   try {
-    parsed = typeof value === "string" ? JSON.parse(value) : value;
+    if (value === null || value === undefined || value === "" || value === "null") {
+      return [];
+    }
+
+    const parsed: unknown =
+      typeof value === "string" ? JSON.parse(value) : value;
+
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every(
+        (module): module is TenantModule =>
+          typeof module === "string" &&
+          TENANT_MODULES.includes(module as TenantModule),
+      )
+    ) {
+      return [];
+    }
+
+    return parsed;
   } catch {
-    throw new Error("تنظیم ماژول‌های فروشگاه در پایگاه داده معتبر نیست.");
+    return [];
   }
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every(
-      (module): module is TenantModule =>
-        typeof module === "string" &&
-        TENANT_MODULES.includes(module as TenantModule),
-    )
-  ) {
-    throw new Error("تنظیم ماژول‌های فروشگاه در پایگاه داده معتبر نیست.");
-  }
-  return parsed;
 }
 
 export function hasTenantModule(

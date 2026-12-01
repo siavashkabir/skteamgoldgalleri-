@@ -11,6 +11,10 @@ import {
 export type MarketPrice = {
   ouncePrice: number;
   dollarPrice: number;
+  euroPrice?: number;
+  dirhamPrice?: number;
+  liraPrice?: number;
+  yuanPrice?: number;
   eighteenKPrice: number;
   globalEighteenKPrice: number;
   bubblePercentage: number;
@@ -98,25 +102,40 @@ export function useMarketPrice() {
 }
 
 function isMarketPrice(value: unknown): value is MarketPrice {
-  return (
+  if (
     typeof value === "object" &&
-    value !== null &&
-    "ouncePrice" in value &&
-    typeof value.ouncePrice === "number" &&
-    Number.isFinite(value.ouncePrice) &&
-    "dollarPrice" in value &&
-    typeof value.dollarPrice === "number" &&
-    Number.isFinite(value.dollarPrice) &&
-    "eighteenKPrice" in value &&
-    typeof value.eighteenKPrice === "number" &&
-    Number.isFinite(value.eighteenKPrice) &&
-    "globalEighteenKPrice" in value &&
-    typeof value.globalEighteenKPrice === "number" &&
-    Number.isFinite(value.globalEighteenKPrice) &&
-    "bubblePercentage" in value &&
-    typeof value.bubblePercentage === "number" &&
-    Number.isFinite(value.bubblePercentage) &&
-    "updatedAt" in value &&
-    typeof value.updatedAt === "string"
-  );
+    value !== null
+  ) {
+    const candidate = value as Record<string, unknown>;
+    const requiredNumbers = [
+      "ouncePrice",
+      "dollarPrice",
+      "eighteenKPrice",
+      "globalEighteenKPrice",
+      "bubblePercentage",
+    ];
+    const optionalNumbers = [
+      "euroPrice",
+      "dirhamPrice",
+      "liraPrice",
+      "yuanPrice",
+    ];
+
+    return (
+      requiredNumbers.every(
+        (key) =>
+          typeof candidate[key] === "number" &&
+          Number.isFinite(candidate[key]),
+      ) &&
+      optionalNumbers.every(
+        (key) =>
+          candidate[key] === undefined ||
+          (typeof candidate[key] === "number" &&
+            Number.isFinite(candidate[key])),
+      ) &&
+      typeof candidate.updatedAt === "string"
+    );
+  }
+
+  return false;
 }

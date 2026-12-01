@@ -7,16 +7,18 @@ import { signOut } from "@/app/master-admin/actions";
 import { stopImpersonatingTenant } from "@/app/master-admin/actions";
 import OnboardingForm from "./onboarding-form";
 import type { TenantModule } from "@/lib/tenant-modules";
+import { TerminologyProvider } from "@/config/terminology-context";
+import { getAdminMenuPreset } from "@/lib/tenant-features";
 
 export const dynamic = "force-dynamic";
 
-const navigation = [
+const getNavigation = (businessType: string) => [
   { href: "/admin", label: "داشبورد", icon: "⌂" },
-  { href: "/admin/categories", label: "مدیریت دسته‌بندی‌ها", icon: "◇", module: "ecommerce" },
-  { href: "/admin/products", label: "مدیریت محصولات", icon: "◈", module: "ecommerce" },
-  { href: "/admin/orders", label: "سفارش‌ها", icon: "▤", module: "ecommerce" },
-  { href: "/admin/bookings", label: "درخواست‌های رزرو", icon: "◷", module: "booking" },
-  { href: "/admin/customers", label: "مشتریان", icon: "♙", module: "ecommerce" },
+  { href: "/admin/categories", label: getAdminMenuPreset(businessType).categories, icon: "◇", module: "ecommerce" },
+  { href: "/admin/products", label: getAdminMenuPreset(businessType).products, icon: "◈", module: "ecommerce" },
+  { href: "/admin/orders", label: getAdminMenuPreset(businessType).orders, icon: "▤", module: "ecommerce" },
+  { href: "/admin/bookings", label: getAdminMenuPreset(businessType).bookings, icon: "◷", module: "booking" },
+  { href: "/admin/customers", label: getAdminMenuPreset(businessType).customers, icon: "♙", module: "ecommerce" },
   { href: "/admin/custom-orders", label: "سفارش اختصاصی", icon: "✧", module: "gallery" },
   { href: "/admin/settings", label: "تنظیمات فروشگاه", icon: "⚙" },
   { href: "/admin/guide", label: "راهنمای فروشگاه", icon: "ⓘ" },
@@ -57,9 +59,11 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
       />
     );
   }
+  const navigation = getNavigation(context.businessType);
   const isImpersonating = (await readImpersonatedTenantId()) !== null;
 
   return (
+    <TerminologyProvider businessType={context.businessType}>
     <div className="min-h-screen bg-[#10100f] text-[#f5f2e9] lg:flex">
       <aside className="border-b border-white/[0.07] bg-[#151514] p-4 lg:flex lg:min-h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-l lg:p-6">
         <Link className="mb-6 flex items-center gap-3 lg:mb-10" href="/admin">
@@ -138,5 +142,6 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
     </div>
+    </TerminologyProvider>
   );
 }

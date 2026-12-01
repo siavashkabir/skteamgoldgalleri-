@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { getTerminology } from "@/config/terminology";
 import { requireTenantModule } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 import ProductManager, {
@@ -16,7 +17,8 @@ export default function ProductsPage() {
 }
 
 async function Products() {
-  const { tenantId } = await requireTenantModule("ecommerce");
+  const { tenantId, businessType } = await requireTenantModule("ecommerce");
+  const t = getTerminology(businessType);
   const [productResult, categoryResult] = await Promise.all([
     db.execute({
       sql: `SELECT id, name, price, weight, description, image_url, images,
@@ -45,6 +47,7 @@ async function Products() {
     specifications: parseSpecifications(row.specifications),
     customFields: parseSpecifications(row.custom_fields),
     images: parseImages(row.images),
+    inventory: 0,
   }));
   const categories: AdminCategory[] = categoryResult.rows.map((row) => ({
     id: String(row.id),
@@ -54,9 +57,9 @@ async function Products() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold sm:text-3xl">محصولات</h1>
+      <h1 className="text-2xl font-semibold sm:text-3xl">{t("products")}</h1>
       <p className="mt-2 text-sm text-[#969387]">
-        مشخصات، تصویر، قیمت و وضعیت نمایش محصولات را مدیریت کنید.
+        {t("manageProductsHint")}
       </p>
       <ProductManager categories={categories} products={products} />
     </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getTerminology } from "@/config/terminology";
 import { getTenantAdminContext } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 
@@ -16,7 +17,7 @@ export default async function CustomerOrderHistoryPage({
 }: {
   params: Promise<{ customerId: string }>;
 }) {
-  const [{ tenantId }, { customerId }] = await Promise.all([
+  const [{ tenantId, businessType }, { customerId }] = await Promise.all([
     getTenantAdminContext(),
     params,
   ]);
@@ -52,7 +53,7 @@ export default async function CustomerOrderHistoryPage({
     itemsByOrder.set(orderId, [
       ...(itemsByOrder.get(orderId) ?? []),
       {
-        name: String(row.name ?? "محصول حذف‌شده"),
+        name: String(row.name ?? getTerminology(businessType)("deletedProduct")),
         quantity: Number(row.quantity),
         unitPrice: Number(row.unit_price),
       },

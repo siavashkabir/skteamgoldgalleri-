@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getTenantAdminContext } from "@/lib/admin-context";
 import { db } from "@/lib/db";
+import { getTerminology } from "@/config/terminology";
 
 
 export default function AdminDashboardPage() {
@@ -13,8 +14,9 @@ export default function AdminDashboardPage() {
 }
 
 async function Dashboard() {
-  const { tenantId, tenantName, enabledModules, role } =
+  const { tenantId, tenantName, enabledModules, role, businessType } =
     await getTenantAdminContext();
+  const t = getTerminology(businessType);
   const canUseEcommerce =
     role === "super_admin" || enabledModules.includes("ecommerce");
   const canUseBookings =
@@ -53,7 +55,7 @@ async function Dashboard() {
       <p className="mb-2 text-sm font-medium text-[#d6ad56]">نمای کلی فروشگاه</p>
       <h1 className="text-2xl font-semibold sm:text-3xl">{tenantName}</h1>
       <p className="mt-2 text-sm text-[#969387]">
-        محصولات و دسته‌بندی‌های فروشگاه خود را از اینجا مدیریت کنید.
+        {t("products")} و دسته‌بندی‌های فروشگاه خود را از اینجا مدیریت کنید.
       </p>
 
       <section className="mt-7 rounded-2xl border border-[#d6ad56]/20 bg-gradient-to-br from-[#d6ad56]/[0.09] to-[#171716] p-5 sm:p-6">
@@ -93,9 +95,9 @@ async function Dashboard() {
       <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {canUseEcommerce ? <DashboardCard
           href="/admin/products"
-          label="محصولات"
+          label={t("products")}
           value={productCount.toLocaleString("fa-IR")}
-          description="محصولات ثبت‌شده در فروشگاه"
+          description={t("productsRegistered")}
         /> : null}
         {canUseEcommerce ? <DashboardCard
           href="/admin/categories"
@@ -126,12 +128,12 @@ async function Dashboard() {
       <section className="mt-8 rounded-2xl border border-[#d6ad56]/15 bg-[#d6ad56]/[0.04] p-5 sm:p-6">
         <h2 className="font-semibold">شروع سریع</h2>
         <p className="mt-2 text-sm leading-7 text-[#aaa79b]">
-          ابتدا دسته‌بندی‌های فروشگاه را بسازید، سپس محصولات را با تصویر و
+          ابتدا دسته‌بندی‌های فروشگاه را بسازید، سپس {t("products")} را با تصویر و
           مشخصات کامل اضافه کنید.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           {canUseEcommerce ? <QuickLink href="/admin/categories">مدیریت دسته‌بندی‌ها</QuickLink> : null}
-          {canUseEcommerce ? <QuickLink href="/admin/products">افزودن محصول</QuickLink> : null}
+          {canUseEcommerce ? <QuickLink href="/admin/products">{t("addProduct")}</QuickLink> : null}
           {canUseBookings ? <QuickLink href="/admin/bookings">مشاهده رزروها</QuickLink> : null}
           <QuickLink href="/admin/settings">تنظیمات فروشگاه</QuickLink>
         </div>
