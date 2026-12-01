@@ -8,6 +8,18 @@ const codespacesOrigin =
 
 const nextConfig: NextConfig = {
   ...(codespacesOrigin ? { allowedDevOrigins: [codespacesOrigin] } : {}),
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 604800,
+    deviceSizes: [360, 640, 768, 1024, 1280, 1920],
+    imageSizes: [64, 96, 128, 256, 384],
+    remotePatterns: [
+      { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
+      { protocol: "https", hostname: "*.supabase.in", pathname: "/storage/v1/object/public/**" },
+      { protocol: "http", hostname: "**" },
+      { protocol: "https", hostname: "**" },
+    ],
+  },
   experimental: {
     optimizePackageImports: ["@supabase/supabase-js"],
     serverActions: {

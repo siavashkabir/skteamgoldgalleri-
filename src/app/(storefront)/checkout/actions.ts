@@ -148,6 +148,47 @@ export async function createMockOrder(
     total += product.price * item.quantity;
   }
 
+  const couponCode = readText(formData, "coupon_code").toUpperCase();
+  if (couponCode) {
+    const couponResult = await db.execute({
+      sql:`SELECT type, value, expires_at, minimum_total, usage_limit, used_count, is_active
+           FROM coupons WHERE tenant_id=? AND upper(code)=? LIMIT 1`,
+      args:[tenantId, couponCode],
+    });
+    const coupon = couponResult.rows[0];
+    if (
+      coupon &&
+      Number(coupon.is_active) === 1 &&
+      (!coupon.expires_at || new Date(String(coupon.expires_at)).getTime() >= Date.now()) &&
+      (coupon.usage_limit === null || Number(coupon.used_count) < Number(coupon.usage_limit)) &&
+      total >= Number(coupon.minimum_total)
+    ) {
+      const discount = coupon.type === "percent"
+        ? total * Number(coupon.value) / 100
+        : Number(coupon.value);
+      total = Math.max(0, total - discount);
+    }
+  }
+
+  let shippingCost = 0;
+  const settingsResult = await db.execute({
+    sql:"SELECT shipping_config, sms_api_key, sms_enabled, order_sms_template, zarinpal_enabled, zarinpal_merchant_id FROM tenant_settings WHERE tenant_id=?",
+    args:[tenantId],
+  });
+  const settings = settingsResult.rows[0];
+  if (settings?.shipping_config) {
+    try {
+      const shipping = JSON.parse(String(settings.shipping_config));
+      const cityKey = Object.keys(shipping.by_city ?? {}).find(
+        (key) => key.toLowerCase() === city.toLowerCase(),
+      );
+      shippingCost = cityKey
+        ? Number(shipping.by_city[cityKey] ?? 0)
+        : Number(shipping.presto ?? 0);
+    } catch {}
+  }
+  total += shippingCost;
+
   const [orderColumnsResult, itemColumnsResult] = await Promise.all([
     db.execute("PRAGMA table_info(orders)"),
     db.execute("PRAGMA table_info(order_items)"),
@@ -266,6 +307,49 @@ export async function createMockOrder(
       await insertRow(transaction, "order_items", entries);
     }
     await transaction.commit();
+    if (settings?.sms_enabled === 1 && settings.sms_api_key) {
+      try {
+        const template = settings.order_sms_template || "سفارش شما به شماره {order} ثبت شد";
+        await fetch(
+          `https://api.kavenegar.com/v1/${encodeURIComponent(String(settings.sms_api_key))}/verify/lookup.json`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body:new URLSearchParams({
+              receptor: phone,
+              template: String(template),
+              token: savedOrderId,
+            }),
+          },
+        );
+      } catch {}
+    }
+    if (
+      settings?.zarinpal_enabled === 1 &&
+      settings.zarinpal_merchant_id &&
+      total > 0
+    ) {
+      try {
+        const callbackUrl = new URL("/api/payment/zarinpal/callback", "https://skteamgoldgalleri.sk-team-it.workers.dev");
+        callbackUrl.searchParams.set("order_id", savedOrderId);
+        const response = await fetch("https://sandbox.zarinpal.com/pg/v4/payment/request.json", {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({
+            merchant_id:String(settings.zarinpal_merchant_id),
+            amount:Math.round(total),
+            description:`پرداخت سفارش ${savedOrderId}`,
+            callback_url:callbackUrl.toString(),
+          }),
+        });
+        const payment = await response.json() as { data?: { authority?: string } };
+        if (payment.data?.authority) {
+          redirect(`https://sandbox.zarinpal.com/pg/StartPay/${payment.data.authority}`);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === "NEXT_REDIRECT") throw error;
+      }
+    }
     return { orderNumber: savedOrderId };
   } catch (error) {
     await transaction.rollback();

@@ -86,9 +86,26 @@ export function getAllowedModules(
   businessType: string | null | undefined,
 ): TenantModule[] {
   const config = getBusinessConfig(businessType);
-  if (config) return config.allowed_modules;
+  const coreModules: TenantModule[] = [
+    "ecommerce",
+    "booking",
+    "articles",
+    "gallery",
+    "reviews",
+    "contact",
+    "reels",
+    "payment",
+    "otp",
+    "coupons",
+    "analytics",
+    "staff",
+    "shipping",
+  ];
+  if (config) {
+    return [...new Set([...config.allowed_modules, ...coreModules])] as TenantModule[];
+  }
   if (!businessType?.trim()) return [...TENANT_MODULES];
-  return TENANT_MODULES.filter((module) => module !== "gold_prices");
+  return [...TENANT_MODULES.filter((module) => module !== "gold_prices")];
 }
 
 export function filterModulesForBusiness(

@@ -2,9 +2,12 @@ import { db } from "@/lib/db";
 import { getTenantAdminContext } from "@/lib/admin-context";
 import { parseStaffPermissions } from "@/lib/staff-permissions";
 import { InviteStaffForm, StaffRow } from "./staff-forms";
+import { notFound } from "next/navigation";
 
 export default async function StaffPage() {
-  const { tenantId } = await getTenantAdminContext();
+  const context = await getTenantAdminContext();
+  if (context.role !== "super_admin" && !context.enabledModules.includes("staff")) notFound();
+  const { tenantId } = context;
   const result = await db.execute({
     sql: "SELECT user_id, email, permissions FROM tenant_staff WHERE tenant_id = ? ORDER BY created_at DESC",
     args: [tenantId],

@@ -249,9 +249,9 @@ function ProductCard({
               alt={product.name}
               className="object-cover transition duration-500 group-hover:scale-105"
               fill
+              loading="lazy"
               sizes="(max-width: 640px) 48vw, (max-width: 1024px) 30vw, 23vw"
               src={product.imageUrl}
-              unoptimized
             />
           ) : (
             <div className="flex h-full items-center justify-center">

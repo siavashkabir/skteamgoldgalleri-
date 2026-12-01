@@ -10,6 +10,15 @@ export type StoreSettings = {
   phoneNumbers: string;
   addressText: string;
   locationUrl: string;
+  zarinpalMerchantId: string;
+  zarinpalEnabled: boolean;
+  smsApiKey: string;
+  smsEnabled: boolean;
+  otpTemplate: string;
+  orderSmsTemplate: string;
+  shippingPresto: number;
+  shippingTipax: number;
+  shippingCityRates: string;
 };
 
 export default function StoreSettingsForm({
@@ -67,6 +76,26 @@ export default function StoreSettingsForm({
             type="url"
           />
         </label>
+        <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
+          <legend className="px-2 text-sm">پرداخت زرین‌پال</legend>
+          <label className="flex items-center gap-2 text-sm"><input defaultChecked={settings.zarinpalEnabled} name="zarinpal_enabled" type="checkbox" /> فعال‌سازی پرداخت آنلاین</label>
+          <input className={`${inputClass} mt-3`} defaultValue={settings.zarinpalMerchantId} dir="ltr" name="zarinpal_merchant_id" placeholder="Merchant ID زرین‌پال" />
+        </fieldset>
+        <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
+          <legend className="px-2 text-sm">پیامک و OTP</legend>
+          <label className="flex items-center gap-2 text-sm"><input defaultChecked={settings.smsEnabled} name="sms_enabled" type="checkbox" /> فعال‌سازی ارسال پیامک</label>
+          <input className={`${inputClass} mt-3`} defaultValue={settings.smsApiKey} dir="ltr" name="sms_api_key" placeholder="API Key سرویس پیامکی" type="password" />
+          <input className={`${inputClass} mt-3`} defaultValue={settings.otpTemplate} name="otp_template" placeholder="قالب OTP، مثل: کد ورود شما {code} است" />
+          <input className={`${inputClass} mt-3`} defaultValue={settings.orderSmsTemplate} name="order_sms_template" placeholder="قالب پیام تأیید سفارش" />
+        </fieldset>
+        <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
+          <legend className="px-2 text-sm">هزینه ارسال</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input className={inputClass} defaultValue={settings.shippingPresto} min="0" name="shipping_presto" placeholder="هزینه پست پیشتاز" type="number" />
+            <input className={inputClass} defaultValue={settings.shippingTipax} min="0" name="shipping_tipax" placeholder="هزینه تیپاکس" type="number" />
+          </div>
+          <textarea className={`${inputClass} mt-3 min-h-24 py-3`} defaultValue={settings.shippingCityRates} name="shipping_city_rates" placeholder={"تهران: 60000\nشیراز: 80000"} rows={4} />
+        </fieldset>
       </div>
 
       <button className={`${buttonClass} mt-6`} disabled={pending} type="submit">

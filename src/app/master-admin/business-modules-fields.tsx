@@ -118,7 +118,26 @@ export default function BusinessModulesFields({
           ماژول‌های فعال
         </legend>
         <div className="grid gap-3 sm:grid-cols-2">
+          {(["reels","articles"] as TenantModule[]).map((module) => (
+            <label className="flex items-center gap-2 text-sm text-[#c5c1b6]" key={`featured-${module}`}>
+              <input
+                checked={selected.includes(module)}
+                name="enabled_modules"
+                onChange={(event) =>
+                  setSelected((current) =>
+                    event.target.checked
+                      ? [...current, module]
+                      : current.filter((item) => item !== module),
+                  )
+                }
+                type="checkbox"
+                value={module}
+              />
+              {module === "reels" ? "فعال‌سازی بخش ریلز" : "فعال‌سازی بخش مقالات/آموزش"}
+            </label>
+          ))}
           {allowed.map((module) => (
+            module === "reels" || module === "articles" ? null :
             <label className="flex items-center gap-2 text-sm text-[#c5c1b6]" key={module}>
               <input
                 checked={selected.includes(module)}

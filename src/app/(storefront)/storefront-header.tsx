@@ -67,18 +67,30 @@ export default function StorefrontHeader({
           >
             محصولات
           </Link> : null}
+          {store.enabledModules.includes("articles") ? <Link
+            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
+            href={`/${store.slug}/articles`}
+          >
+            مقالات
+          </Link> : null}
+          {store.enabledModules.includes("reels") ? <Link
+            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
+            href={`/${store.slug}/reels`}
+          >
+            ریلز
+          </Link> : null}
           {store.enabledModules.includes("gallery") ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}/custom-order`}
           >
             سفارش اختصاصی
           </Link> : null}
-          <Link
+          {store.enabledModules.includes("contact") ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] lg:inline-flex"
             href={`/${store.slug}/contact`}
           >
             تماس با ما
-          </Link>
+          </Link> : null}
           {hasEcommerce ? <Link
             aria-label="علاقه‌مندی‌ها"
             className="hidden rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"

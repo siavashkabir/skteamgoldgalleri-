@@ -20,6 +20,13 @@ async function Settings() {
           FROM tenants WHERE id = ?`,
     args: [tenantId],
   });
+  const tenantSettings = await db.execute({
+    sql: "SELECT * FROM tenant_settings WHERE tenant_id = ?",
+    args: [tenantId],
+  });
+  const extra = tenantSettings.rows[0];
+  let shipping: { presto?: number; tipax?: number; by_city?: Record<string, number> } = {};
+  try { shipping = typeof extra?.shipping_config === "string" ? JSON.parse(extra.shipping_config) : {}; } catch {}
   const row = result.rows[0];
   if (!row) {
     throw new Error("فروشگاه مرتبط با حساب کاربری پیدا نشد.");
@@ -32,6 +39,15 @@ async function Settings() {
     phoneNumbers: parsePhoneNumbers(row.phone_numbers).join("\n"),
     addressText: row.address_text === null ? "" : String(row.address_text),
     locationUrl: row.location_url === null ? "" : String(row.location_url),
+    zarinpalMerchantId: extra?.zarinpal_merchant_id == null ? "" : String(extra.zarinpal_merchant_id),
+    zarinpalEnabled: extra ? Number(extra.zarinpal_enabled) === 1 : false,
+    smsApiKey: extra?.sms_api_key == null ? "" : String(extra.sms_api_key),
+    smsEnabled: extra ? Number(extra.sms_enabled) === 1 : false,
+    otpTemplate: extra?.otp_template == null ? "" : String(extra.otp_template),
+    orderSmsTemplate: extra?.order_sms_template == null ? "" : String(extra.order_sms_template),
+    shippingPresto: shipping.presto ?? 0,
+    shippingTipax: shipping.tipax ?? 0,
+    shippingCityRates: Object.entries(shipping.by_city ?? {}).map(([city, amount]) => `${city}: ${amount}`).join("\n"),
   };
 
   return (

@@ -123,6 +123,12 @@ async function Dashboard() {
           value="مشاهده"
           description="درخواست‌های طراحی اختصاصی مشتریان"
         /> : null}
+        {enabledModules.includes("articles") || role === "super_admin" ? <DashboardCard
+          href="/admin/articles"
+          label="مقالات و مطالب آموزشی"
+          value="مشاهده"
+          description="مدیریت و انتشار محتوای آموزشی"
+        /> : null}
       </section>
 
       <section className="mt-8 rounded-2xl border border-[#d6ad56]/15 bg-[#d6ad56]/[0.04] p-5 sm:p-6">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { uploadImageDirect } from "@/lib/upload-client";
 import { updateTenant, type TenantActionState } from "./actions";
 import BusinessModulesFields from "./business-modules-fields";
 import type { BusinessCategoryOption } from "@/lib/business-categories";
@@ -45,6 +46,8 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
     updateTenant,
     initialState,
   );
+  const [logoProgress, setLogoProgress] = useState(0);
+  const [directLogoUrl, setDirectLogoUrl] = useState("");
   const domain = tenant.domain?.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
   return (
@@ -154,7 +157,15 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                 </label>
                 <label className="block text-sm text-[#c5c1b6]">
                   بارگذاری لوگو
-                  <input accept="image/jpeg,image/png,image/webp,image/avif" className={`${inputClass} h-auto py-2`} name="logo_file" type="file" />
+                  <input accept="image/jpeg,image/png,image/webp,image/avif" className={`${inputClass} h-auto py-2`} name="logo_file" onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setLogoProgress(1);
+                    const result = await uploadImageDirect(file, "products", setLogoProgress);
+                    if (result.url) setDirectLogoUrl(result.url);
+                  }} type="file" />
+                  <input name="logo_url_direct" type="hidden" value={directLogoUrl} />
+                  {logoProgress > 0 ? <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-[#d6ad56]" style={{width:`${logoProgress}%`}} /></div> : null}
                 </label>
                 <label className="block text-sm text-[#c5c1b6]">
                   نرخ بازار دلار (تومان)

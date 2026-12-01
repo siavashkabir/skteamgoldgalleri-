@@ -123,7 +123,6 @@ async function ProductDetailsContent({
               priority
               sizes="(max-width: 768px) 100vw, 50vw"
               src={product.imageUrl}
-              unoptimized
             />
           ) : (
             <div className="flex min-h-[320px] h-full items-center justify-center sm:min-h-[460px]">
@@ -140,8 +139,8 @@ async function ProductDetailsContent({
                   className="h-20 w-20 shrink-0 rounded-lg object-cover"
                   height={80}
                   key={image}
+                  loading="lazy"
                   src={image}
-                  unoptimized
                   width={80}
                 />
               ))}

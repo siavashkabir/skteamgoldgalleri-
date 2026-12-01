@@ -13,6 +13,10 @@ export type BusinessFeatures = {
   inventory: boolean;
   booking: boolean;
   ecommerce: boolean;
+  articles: boolean;
+  gallery: boolean;
+  reviews: boolean;
+  contact: boolean;
   condition: boolean;
   laborPercentage: boolean;
 };
@@ -78,6 +82,16 @@ export const BUSINESS_TYPES: readonly BusinessTypeDefinition[] = [
   { code: "flower", label: "گل‌فروشی" },
   { code: "pet", label: "پت‌شاپ و فروش حیوانات" },
   { code: "general", label: "فروشگاه عمومی / سایر" },
+  { code: "tattoo", label: "تاتو و پیرسینگ" },
+  { code: "locksmith", label: "کلیدسازی و خدمات قفل" },
+  { code: "pest_control", label: "سم‌پاشی و کنترل آفات" },
+  { code: "event_planning", label: "برگزاری و مدیریت مراسم" },
+  { code: "catering", label: "کترینگ و پذیرایی" },
+  { code: "bridal", label: "مزون عروس و لباس مراسم" },
+  { code: "carpet_cleaning", label: "قالیشویی و مبل‌شویی" },
+  { code: "toy_store", label: "فروشگاه اسباب‌بازی" },
+  { code: "sports_store", label: "فروشگاه لوازم ورزشی" },
+  { code: "music_school", label: "آموزشگاه موسیقی" },
 ] as const;
 
 /** Auto-parts attributes are stored inside the product's specifications JSON. */
@@ -229,6 +243,10 @@ export function getBusinessFeatures(
       code === "fast_food" ||
       code === "bakery" ||
       code === "confectionery",
+    articles: true,
+    gallery: true,
+    reviews: hasModule(enabledModules, "reviews"),
+    contact: true,
     condition: kind === "gold" || code === "automotive_parts" || code === "electronics",
     laborPercentage: code === "gold",
   };

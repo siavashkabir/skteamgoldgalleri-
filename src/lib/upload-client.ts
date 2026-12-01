@@ -1,6 +1,7 @@
 "use client";
 
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -11,6 +12,70 @@ const ALLOWED_TYPES: Record<string, string> = {
 
 export type UploadResult = { url: string; error?: string };
 
+export async function uploadBlobDirect(
+  blob: Blob,
+  bucket: string,
+  path: string,
+  contentType: string,
+  onProgress?: (percent: number) => void,
+): Promise<UploadResult> {
+  try {
+    const supabase = createSupabaseBrowserClient();
+    const session = await supabase.auth.getSession();
+    const token = session.data.session?.access_token ?? supabaseAnonKey;
+    const url = `${supabaseUrl}/storage/v1/object/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
+    const uploadedUrl = await new Promise<string>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.setRequestHeader("apikey", supabaseAnonKey);
+      xhr.setRequestHeader("Content-Type", contentType);
+      xhr.setRequestHeader("x-upsert", "false");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl);
+        } else {
+          reject(new Error(xhr.responseText || "آپلود ناموفق بود."));
+        }
+      };
+      xhr.onerror = () => reject(new Error("خطای ارتباط با سرور."));
+      xhr.send(blob);
+    });
+    return { url: uploadedUrl };
+  } catch (error) {
+    return { url: "", error: error instanceof Error ? error.message : "خطای آپلود." };
+  }
+}
+
+async function compressToWebp(file: File): Promise<File> {
+  if (!ALLOWED_TYPES[file.type]) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const maxDimension = 1600;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", 0.82),
+    );
+    if (!blob) return file;
+    return new File([blob], `${crypto.randomUUID()}.webp`, {
+      type: "image/webp",
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  }
+}
+
 /**
  * آپلود مستقیم فایل از مرورگر به Supabase Storage
  * این تابع فایل را از طریق Worker عبور نمی‌دهد — مستقیم به Supabase می‌رود
@@ -18,6 +83,7 @@ export type UploadResult = { url: string; error?: string };
 export async function uploadImageDirect(
   file: File,
   bucket: string = "products",
+  onProgress?: (percent: number) => void,
 ): Promise<UploadResult> {
   try {
     const extension = ALLOWED_TYPES[file.type];
@@ -29,25 +95,10 @@ export async function uploadImageDirect(
       return { url: "", error: "حجم هر تصویر نباید بیش از ۵ مگابایت باشد" };
     }
 
-    const supabase = createSupabaseBrowserClient();
-    const path = `${crypto.randomUUID()}.${extension}`;
-
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .upload(path, file, {
-        contentType: file.type,
-        upsert: false,
-      });
-
-    if (error) {
-      return { url: "", error: error.message };
-    }
-
-    const { data: urlData } = supabase.storage
-      .from(bucket)
-      .getPublicUrl(data.path);
-
-    return { url: urlData.publicUrl };
+    const uploadFile = await compressToWebp(file);
+    const uploadExtension = uploadFile.type === "image/webp" ? "webp" : extension;
+    const path = `${crypto.randomUUID()}.${uploadExtension}`;
+    return uploadBlobDirect(uploadFile, bucket, path, uploadFile.type, onProgress);
   } catch {
     return { url: "", error: "خطای ارتباط با سرور" };
   }

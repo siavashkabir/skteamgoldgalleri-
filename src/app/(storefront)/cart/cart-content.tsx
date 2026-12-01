@@ -6,6 +6,8 @@ import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 import { continueToCheckout } from "../checkout/actions";
 import { useCart } from "../storefront-provider";
 import { useTerminology } from "@/config/terminology-context";
+import { useActionState, useEffect } from "react";
+import { validateCoupon, type CouponActionState } from "./coupon-actions";
 
 export default function CartContent() {
   const {
@@ -17,6 +19,16 @@ export default function CartContent() {
     setQuantity,
   } = useCart();
   const t = useTerminology();
+  const [couponState, couponAction, couponPending] = useActionState(
+    validateCoupon,
+    {} as CouponActionState,
+  );
+  const tenantId = items[0]?.tenantId ?? "";
+  useEffect(() => {
+    if (couponState.code) {
+      localStorage.setItem("checkout_coupon", couponState.code);
+    }
+  }, [couponState.code]);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
@@ -124,9 +136,19 @@ export default function CartContent() {
             <div className="flex items-center justify-between gap-3 py-5">
               <span className="text-sm text-[#aaa79b]">جمع کل</span>
               <span className="text-base font-semibold text-[var(--color-primary)]">
-                {formatPrice(totalPrice)}
+                {formatPrice(Math.max(0, totalPrice-(couponState.discount??0)))}
               </span>
             </div>
+            <form action={couponAction} className="mb-4 space-y-2">
+              <input name="tenant_id" type="hidden" value={tenantId} />
+              <input name="subtotal" type="hidden" value={totalPrice} />
+              <div className="flex gap-2">
+                <input name="coupon" placeholder="کد تخفیف" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/10 px-3 py-2.5 text-sm" />
+                <button disabled={couponPending} className="rounded-xl border border-[var(--color-primary)]/30 px-3 text-xs text-[var(--color-primary)]" type="submit">اعمال</button>
+              </div>
+              {couponState.error ? <p className="text-xs text-red-300">{couponState.error}</p> : null}
+              {couponState.code ? <p className="text-xs text-emerald-300">کد {couponState.code} اعمال شد · تخفیف {formatPrice(couponState.discount??0)}</p> : null}
+            </form>
             <form action={continueToCheckout}>
               <button
                 className="block w-full rounded-xl bg-[var(--color-primary)] px-4 py-3 text-center text-sm font-semibold text-[var(--color-bg)] transition hover:bg-[var(--color-primary)]"

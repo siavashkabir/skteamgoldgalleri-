@@ -9,6 +9,6 @@ export default async function TenantContactPage({
 }) {
   const { tenant_slug: slug } = await params;
   const store = await getStoreBySlug(slug);
-  if (!store) notFound();
+  if (!store || !store.enabledModules.includes("contact")) notFound();
   return <ContactContent store={store} />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 import { createMockOrder } from "./actions";
@@ -13,6 +13,11 @@ export default function CheckoutPage() {
   const { items, totalPrice, totalWeight, clearCart } = useCart();
   const t = useTerminology();
   const [state, action, pending] = useActionState(createMockOrder, initialState);
+  const [couponCode] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : localStorage.getItem("checkout_coupon") ?? "",
+  );
   const tenantIds = new Set(items.map((item) => item.tenantId));
   const canCheckout = items.length > 0 && tenantIds.size === 1;
 
@@ -88,6 +93,7 @@ export default function CheckoutPage() {
                 })),
               )}
             />
+            <input name="coupon_code" type="hidden" value={couponCode} />
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm text-[#c5c1b6] sm:col-span-2">
                 نام و نام خانوادگی

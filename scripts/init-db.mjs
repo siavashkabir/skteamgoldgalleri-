@@ -144,6 +144,36 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (tenant_id, customer_id, product_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS reel_settings (
+    tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+    show_logo INTEGER NOT NULL DEFAULT 1,
+    logo_position TEXT NOT NULL DEFAULT 'top-right',
+    logo_size INTEGER NOT NULL DEFAULT 96,
+    logo_opacity INTEGER NOT NULL DEFAULT 90,
+    show_preroll INTEGER NOT NULL DEFAULT 1,
+    show_postroll INTEGER NOT NULL DEFAULT 1,
+    allow_download INTEGER NOT NULL DEFAULT 0,
+    max_duration INTEGER NOT NULL DEFAULT 60,
+    text_font TEXT NOT NULL DEFAULT 'Vazirmatn, Arial',
+    text_size INTEGER NOT NULL DEFAULT 42,
+    text_color TEXT NOT NULL DEFAULT '#ffffff',
+    subtitle_font TEXT NOT NULL DEFAULT 'Vazirmatn, Arial',
+    subtitle_size INTEGER NOT NULL DEFAULT 34,
+    subtitle_color TEXT NOT NULL DEFAULT '#ffffff',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS reels (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL REFERENCES tenants(id),
+    title TEXT NOT NULL,
+    video_url TEXT NOT NULL,
+    thumbnail_url TEXT,
+    caption TEXT NOT NULL DEFAULT '',
+    is_published INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS platform_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

@@ -124,6 +124,7 @@ export async function updateTenant(
     readTenantModules(formData),
   );
   const logoUrl = readText(formData, "logo_url");
+  const directLogoUrl = readText(formData, "logo_url_direct");
   const heroTitle = readText(formData, "hero_title");
   const heroSubtitle = readText(formData, "hero_subtitle");
   const phoneNumbers = readText(formData, "phone_numbers")
@@ -179,7 +180,7 @@ export async function updateTenant(
   }
   const logoResult = await uploadTenantLogo(formData, id);
   if (logoResult.error) return { error: logoResult.error };
-  const finalLogoUrl = logoResult.url ?? logoUrl;
+  const finalLogoUrl = directLogoUrl || logoResult.url || logoUrl;
   if (
     domain.length > 253 ||
     (domain !== "" &&
@@ -530,6 +531,8 @@ function filterForBusiness(
 
 function readTenantModules(formData: FormData): TenantModule[] | null {
   const values = formData.getAll("enabled_modules");
+  // An explicitly submitted checkbox list replaces the previous module set.
+  // Missing modules mean disabled, rather than falling back to legacy modules.
   if (
     !values.every(
       (value): value is string =>

@@ -21,7 +21,7 @@ export async function submitProductReview(
   const tenantRow = tenant.rows[0];
   if (
     !tenantRow ||
-    !parseTenantModules(tenantRow.enabled_modules).includes("ecommerce") ||
+    !parseTenantModules(tenantRow.enabled_modules).includes("reviews") ||
     tenantRow.template_id === "corporate"
   ) {
     return { error: "ثبت دیدگاه برای این فروشگاه فعال نیست." };

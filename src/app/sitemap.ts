@@ -10,8 +10,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!store || !origin || store.status === "suspended") return [];
   const entries: MetadataRoute.Sitemap = [
     { url: `${origin}/` },
-    { url: `${origin}/contact` },
   ];
+  if (store.enabledModules.includes("contact")) {
+    entries.push({ url: `${origin}/contact` });
+  }
+  if (store.enabledModules.includes("articles")) {
+    entries.push({ url: `${origin}/articles` });
+  }
+  if (store.enabledModules.includes("reels")) {
+    entries.push({ url: `${origin}/reels` });
+  }
   if (store.enabledModules.includes("ecommerce")) {
     const { products } = await getStorefrontCatalog(store.id);
     entries.push(...products.map((product) => ({

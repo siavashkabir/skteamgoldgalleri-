@@ -81,7 +81,11 @@ export async function getStoreBySlug(
     `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shops'`,
   );
   
-  const normalizedSlug = slug.toLowerCase();
+  const normalizedSlug = slug.trim().toLowerCase();
+  const lookupSlug =
+    normalizedSlug === DEFAULT_STORE_SLUG
+      ? DEFAULT_TENANT_ID
+      : normalizedSlug;
   const result = shopsTable.rows.length
     ? await db.execute({
         sql: `SELECT t.id, t.name, t.domain, t.description,
@@ -93,7 +97,7 @@ export async function getStoreBySlug(
                t.business_type, t.enabled_modules
         FROM tenants t
         WHERE lower(t.id) = ? LIMIT 1`,
-        args: [normalizedSlug],
+        args: [lookupSlug],
       })
     : await db.execute({
         sql: `SELECT id, name, domain, description, showcase_description,
@@ -103,7 +107,7 @@ export async function getStoreBySlug(
                template_id, business_type, enabled_modules
         FROM tenants
         WHERE lower(id) = ? LIMIT 1`,
-        args: [normalizedSlug],
+        args: [lookupSlug],
       });
   
   const row = result.rows[0];
@@ -152,7 +156,11 @@ export async function getStoreBySlug(
 }
 
 export async function getStoreSlugByDomain(host: string): Promise<string | null> {
-  const normalizedHost = normalizeTenantDomain(host).replace(/:\d+$/, "");
+  const normalizedHost = normalizeTenantDomain(host)
+    .replace(/:\d+$/, "")
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/\.$/, "");
   if (!isValidTenantDomain(normalizedHost)) {
     return null;
   }
@@ -162,17 +170,27 @@ export async function getStoreSlugByDomain(host: string): Promise<string | null>
     return null;
   }
 
-  // example.com and www.example.com resolve to the same tenant.
   const bareHost = normalizedHost.replace(/^www\./, "");
-  const result = await db.execute({
-    sql: `SELECT id FROM tenants
-          WHERE lower(COALESCE(domain, '')) IN (?, ?)`,
-    args: [bareHost, `www.${bareHost}`],
-  });
-  if (result.rows.length !== 1) {
-    return null;
-  }
-  return String(result.rows[0].id);
+  const result = await db.execute(
+    "SELECT id, domain FROM tenants WHERE domain IS NOT NULL",
+  );
+  const matchingIds = result.rows
+    .filter((row) => {
+      const rawDomain = typeof row.domain === "string" ? row.domain : "";
+      const storedHost = normalizeTenantDomain(rawDomain)
+        .replace(/:\d+$/, "")
+        .replace(/^https?:\/\//, "")
+        .replace(/\/.*$/, "")
+        .replace(/\.$/, "")
+        .replace(/^www\./, "");
+      return storedHost === bareHost;
+    })
+    .map((row) => String(row.id));
+  if (matchingIds.length !== 1) return null;
+  const tenantId = matchingIds[0];
+  return tenantId.toLowerCase() === DEFAULT_TENANT_ID
+    ? DEFAULT_STORE_SLUG
+    : tenantId;
 }
 
 export async function getStorefrontBanner(): Promise<string> {

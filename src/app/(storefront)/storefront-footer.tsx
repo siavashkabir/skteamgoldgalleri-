@@ -44,7 +44,9 @@ export default async function StorefrontFooter({
                 : "")}
           </p>
           <nav aria-label="پیوندهای فروشگاه" className="mt-4 flex flex-wrap gap-4 text-xs text-[#aaa79b]">
-            <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/contact`}>تماس با ما</Link>
+            {store.enabledModules.includes("articles") ? <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/articles`}>مقالات</Link> : null}
+            {store.enabledModules.includes("reels") ? <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/reels`}>ریلز</Link> : null}
+            {store.enabledModules.includes("contact") ? <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/contact`}>تماس با ما</Link> : null}
             {store.enabledModules.includes("gallery") ? <Link className="hover:text-[var(--color-primary)]" href={`/${store.slug}/custom-order`}>سفارش اختصاصی</Link> : null}
             {hasEcommerce ? <Link className="hover:text-[var(--color-primary)]" href="/wishlist">علاقه‌مندی‌ها</Link> : null}
           </nav>

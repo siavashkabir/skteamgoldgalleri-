@@ -1,10 +1,20 @@
 export const TENANT_MODULES = [
   "ecommerce",
   "booking",
+  "articles",
   "gallery",
+  "reviews",
+  "contact",
+  "reels",
   "tourism",
   "corporate",
   "gold_prices",
+  "payment",
+  "otp",
+  "coupons",
+  "analytics",
+  "staff",
+  "shipping",
 ] as const;
 
 export type TenantModule = (typeof TENANT_MODULES)[number];
@@ -45,8 +55,18 @@ export function hasTenantModule(
 export const TENANT_MODULE_LABELS: Record<TenantModule, string> = {
   ecommerce: "فروشگاه و سبد خرید",
   booking: "رزرو و نوبت‌دهی آنلاین",
+  articles: "بخش مقالات و بلاگ",
   gallery: "گالری و سفارش اختصاصی",
+  reviews: "نظرات و دیدگاه‌ها",
+  contact: "فرم تماس و ارتباط با ما",
+  reels: "ماژول ریلز و ویدیو",
   tourism: "گردشگری",
   corporate: "شرکتی",
   gold_prices: "قیمت لحظه‌ای طلا",
+  payment: "درگاه پرداخت",
+  otp: "پیامک و احراز هویت OTP",
+  coupons: "کدهای تخفیف",
+  analytics: "آنالیتیکس فروشگاه",
+  staff: "مدیریت کارمندان",
+  shipping: "تنظیمات حمل و نقل",
 };

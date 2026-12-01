@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@/lib/theme-settings";
+import { uploadImageDirect } from "@/lib/upload-client";
 
 type Props = {
   defaultValue?: ThemeSettings;
@@ -45,6 +46,7 @@ export default function ThemeSettingsFields({
   const [theme, setTheme] = useState(defaultValue);
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
   const [clearImage, setClearImage] = useState(false);
+  const [bgUploadPercent, setBgUploadPercent] = useState(0);
   const [currencies, setCurrencies] = useState<string[]>(defaultCurrencies);
   
   const imageUrl = clearImage ? null : selectedImageUrl ?? theme.bgImageUrl;
@@ -78,7 +80,16 @@ export default function ThemeSettingsFields({
           ))}
           <label className="block pt-2 text-sm text-[#c5c1b6]">
             تصویر پس‌زمینه
-            <input accept="image/jpeg,image/png,image/webp,image/avif" className="mt-2 block w-full text-xs text-[#aaa79b] file:ml-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[#eee]" name="theme_bg_image" onChange={(event) => { const file = event.target.files?.[0]; setSelectedImageUrl(file ? URL.createObjectURL(file) : null); setClearImage(false); }} type="file" />
+            <input accept="image/jpeg,image/png,image/webp,image/avif" className="mt-2 block w-full text-xs text-[#aaa79b] file:ml-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[#eee]" name="theme_bg_image" onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setSelectedImageUrl(URL.createObjectURL(file));
+              setClearImage(false);
+              setBgUploadPercent(1);
+              const result = await uploadImageDirect(file, "products", setBgUploadPercent);
+              if (result.url) setTheme((current) => ({ ...current, bgImageUrl: result.url }));
+            }} type="file" />
+            {bgUploadPercent > 0 ? <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-[#d6ad56]" style={{width:`${bgUploadPercent}%`}} /></div> : null}
             <input name="theme_bg_image_url" type="hidden" value={theme.bgImageUrl ?? ""} />
           </label>
           <label className="block text-sm text-[#c5c1b6]">

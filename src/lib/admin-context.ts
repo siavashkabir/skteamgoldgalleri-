@@ -10,6 +10,7 @@ import {
   parseTenantModules,
   type TenantModule,
 } from "@/lib/tenant-modules";
+import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 
 export const SUPER_ADMIN_EMAIL = "sk.team.it@gmail.com";
 
@@ -24,6 +25,7 @@ export type TenantAdminContext = {
   kycData: Record<string, string>;
   licenseUrl: string | null;
   legalAgreedAt: string | null;
+  themeSettings: ThemeSettings;
 };
 
 export type AuthenticatedProfile = {
@@ -143,7 +145,7 @@ export async function getTenantAdminContext(
     const tenantId = impersonatedTenantId ?? DEFAULT_TENANT_ID;
     const tenant = await db.execute({
       sql: `SELECT id, name, enabled_modules, business_type, kyc_data,
-                   license_url, legal_agreed_at
+                   license_url, legal_agreed_at, theme_settings
             FROM tenants WHERE id = ?`,
       args: [tenantId],
     });
@@ -166,12 +168,13 @@ export async function getTenantAdminContext(
       licenseUrl: row.license_url === null ? null : String(row.license_url),
       legalAgreedAt:
         row.legal_agreed_at === null ? null : String(row.legal_agreed_at),
+      themeSettings: parseThemeSettings(row.theme_settings),
     };
   }
 
   const result = await db.execute({
     sql: `SELECT id, name, enabled_modules, business_type, kyc_data,
-                 license_url, legal_agreed_at
+                 license_url, legal_agreed_at, theme_settings
           FROM tenants
           WHERE lower(trim(owner_email)) = ? LIMIT 1`,
     args: [email],
@@ -213,6 +216,7 @@ export async function getTenantAdminContext(
     licenseUrl:
       tenant.license_url === null ? null : String(tenant.license_url),
     legalAgreedAt,
+    themeSettings: parseThemeSettings(tenant.theme_settings),
   };
 }
 

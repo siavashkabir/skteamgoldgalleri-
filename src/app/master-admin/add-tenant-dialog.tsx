@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { uploadImageDirect } from "@/lib/upload-client";
 import { createTenant, type TenantActionState } from "./actions";
 import BusinessModulesFields from "./business-modules-fields";
 import type { BusinessCategoryOption } from "@/lib/business-categories";
@@ -19,6 +20,8 @@ export default function AddTenantDialog({
     createTenant,
     initialState,
   );
+  const [logoProgress, setLogoProgress] = useState(0);
+  const [directLogoUrl, setDirectLogoUrl] = useState("");
 
   return (
     <>
@@ -108,7 +111,15 @@ export default function AddTenantDialog({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm text-[#c5c1b6]">
                   لوگوی فروشگاه
-                  <input accept="image/jpeg,image/png,image/webp,image/avif" className={`${inputClass} h-auto py-2`} name="logo_file" type="file" />
+                  <input accept="image/jpeg,image/png,image/webp,image/avif" className={`${inputClass} h-auto py-2`} name="logo_file" onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setLogoProgress(1);
+                    const result = await uploadImageDirect(file, "products", setLogoProgress);
+                    if (result.url) setDirectLogoUrl(result.url);
+                  }} type="file" />
+                  <input name="logo_url" type="hidden" value={directLogoUrl} />
+                  {logoProgress > 0 ? <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-[#d6ad56]" style={{width:`${logoProgress}%`}} /></div> : null}
                 </label>
               </div>
               <fieldset className="rounded-xl border border-white/[0.08] p-4">
