@@ -4,9 +4,7 @@ import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
 import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 import { DEFAULT_STORE_SLUG, DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 
-export const runtime = "nodejs";
-
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const host = normalizeTenantHost(
     request.nextUrl.hostname ||
