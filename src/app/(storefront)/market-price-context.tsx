@@ -62,8 +62,16 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
         if (active) setState({ price: result, error: null });
       } catch (caughtError) {
         if (active) {
+          const fallbackPrice: MarketPrice = {
+            ouncePrice: 0,
+            dollarPrice: 0,
+            eighteenKPrice: 0,
+            globalEighteenKPrice: 0,
+            bubblePercentage: 0,
+            updatedAt: new Date().toISOString(),
+          };
           setState({
-            price: null,
+            price: fallbackPrice,
             error:
               caughtError instanceof DOMException &&
               (caughtError.name === "TimeoutError" ||

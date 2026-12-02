@@ -14,6 +14,8 @@ export async function proxy(request: NextRequest) {
   );
   const isCustomDomain =
     isValidTenantDomain(host) && !host.endsWith(".workers.dev");
+  const isAmirGoldDomain =
+    host === "amirgoldglr.ir" || host.endsWith(".amirgoldglr.ir");
   const customStoreSlug = isCustomDomain
     ? await resolveStoreSlug(host)
     : null;
@@ -45,7 +47,12 @@ export async function proxy(request: NextRequest) {
     pathname === "/master-login" ||
     pathname.startsWith("/master-admin/");
 
-  if (isCustomDomain && !platformRoute && !isMasterAdminRoute) {
+  if (
+    isCustomDomain &&
+    !isAmirGoldDomain &&
+    !platformRoute &&
+    !isMasterAdminRoute
+  ) {
     const aliases = [DEFAULT_STORE_SLUG, DEFAULT_TENANT_ID];
     const alias = aliases.find(
       (value) =>

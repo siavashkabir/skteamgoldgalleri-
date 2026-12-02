@@ -38,10 +38,18 @@ export async function GET() {
     );
   } catch (error) {
     console.error("Could not retrieve TGJU market prices.", error);
-    return Response.json(
-      { error: "قیمت‌های بازار از منبع TGJU فعلاً در دسترس نیستند." },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({
+      ouncePrice: 0,
+      dollarPrice: 0,
+      euroPrice: 0,
+      dirhamPrice: 0,
+      liraPrice: 0,
+      yuanPrice: 0,
+      eighteenKPrice: 0,
+      globalEighteenKPrice: 0,
+      bubblePercentage: 0,
+      updatedAt: new Date().toISOString(),
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 }
 

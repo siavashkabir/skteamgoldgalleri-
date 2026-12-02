@@ -16,7 +16,11 @@ export default function LivePriceWidget({ showWidget, enabledCurrencies }: { sho
   const [isOpen, setIsOpen] = useState(false);
   if (!showWidget) return null;
   let selected = ["USD", "XAU", "18K", "BUBBLE"];
-  try { if (enabledCurrencies) selected = JSON.parse(enabledCurrencies); } catch(e) {}
+  try {
+    if (enabledCurrencies) selected = JSON.parse(enabledCurrencies);
+  } catch {
+    selected = ["USD", "XAU", "18K", "BUBBLE"];
+  }
   const priceMap: Record<string, number | undefined> = { USD: price?.dollarPrice, EUR: price?.euroPrice, AED: price?.dirhamPrice, TRY: price?.liraPrice, CNY: price?.yuanPrice, XAU: price?.ouncePrice, "18K": price?.eighteenKPrice, BUBBLE: price?.bubblePercentage };
   const mainItems = selected.slice(0, 4).map(key => ({ key, label: AVAILABLE_CURRENCIES[key]?.label || key, value: AVAILABLE_CURRENCIES[key]?.format(priceMap[key]) || "نامشخص" }));
   const extraItems = selected.slice(4).map(key => ({ key, label: AVAILABLE_CURRENCIES[key]?.label || key, value: AVAILABLE_CURRENCIES[key]?.format(priceMap[key]) || "نامشخص" }));

@@ -18,6 +18,7 @@ export default function StorefrontHeader({
 }) {
   const { itemCount } = useCart();
   const [search, setSearch] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const isCorporate =
@@ -113,14 +114,14 @@ export default function StorefrontHeader({
             محصولات
           </Link> : null}
           {store.enabledModules.includes("articles") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
             href={`/${store.slug}/articles`}
           >
             <BookIcon />
             مقالات
           </Link> : null}
           {store.enabledModules.includes("reels") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
             href={`/${store.slug}/reels`}
           >
             <VideoIcon />
@@ -155,6 +156,18 @@ export default function StorefrontHeader({
               {itemCount.toLocaleString("fa-IR")}
             </span>
           </Link> : null}
+          {(store.enabledModules.includes("articles") ||
+            store.enabledModules.includes("reels")) ? (
+            <button
+              aria-expanded={mobileMenuOpen}
+              aria-label="باز کردن منوی فروشگاه"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] text-[var(--color-text)] md:hidden"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              type="button"
+            >
+              <MenuIcon />
+            </button>
+          ) : null}
           <Link
             className="hidden rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--color-bg)] transition hover:bg-[var(--color-primary)] md:inline-flex"
             href={`/login?next=${encodeURIComponent(`/${store.slug}`)}`}
@@ -163,7 +176,89 @@ export default function StorefrontHeader({
           </Link>
         </nav>
       </div>
-      {store.enabledModules.includes("gold_prices") ? <LivePriceWidget /> : null}
+      {mobileMenuOpen ? (
+        <nav
+          aria-label="منوی موبایل فروشگاه"
+          className="border-t border-white/[0.07] bg-[var(--color-bg)] px-5 py-3 md:hidden"
+        >
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2">
+            {hasEcommerce ? (
+              <Link
+                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
+                href={`/${store.slug}#products`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <GridIcon />
+                محصولات
+              </Link>
+            ) : null}
+            {store.enabledModules.includes("articles") ? (
+              <Link
+                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
+                href={`/${store.slug}/articles`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <BookIcon />
+                مقالات
+              </Link>
+            ) : null}
+            {store.enabledModules.includes("reels") ? (
+              <Link
+                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
+                href={`/${store.slug}/reels`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <VideoIcon />
+                ریلز
+              </Link>
+            ) : null}
+            {store.enabledModules.includes("contact") ? (
+              <Link
+                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
+                href={`/${store.slug}/contact`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                تماس با ما
+              </Link>
+            ) : null}
+          </div>
+        </nav>
+      ) : null}
+      {store.enabledModules.includes("articles") ||
+      store.enabledModules.includes("reels") ? (
+        <nav
+          aria-label="منوی محتوایی"
+          className="flex items-center justify-center gap-2 border-t border-white/[0.06] px-4 py-2 lg:hidden"
+        >
+          {store.enabledModules.includes("articles") ? (
+            <Link
+              className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[#b2afa4] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)]"
+              href={`/${store.slug}/articles`}
+            >
+              <BookIcon />
+              مقالات
+            </Link>
+          ) : null}
+          {store.enabledModules.includes("reels") ? (
+            <Link
+              className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[#b2afa4] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)]"
+              href={`/${store.slug}/reels`}
+            >
+              <VideoIcon />
+              ریلز
+            </Link>
+          ) : null}
+        </nav>
+      ) : null}
+      {store.enabledModules.includes("gold_prices") ? (
+        <LivePriceWidget
+          enabledCurrencies={store.enabled_currencies}
+          showWidget={
+            store.show_header_widget !== false &&
+            store.show_header_widget !== 0
+          }
+        />
+      ) : null}
     </header>
   );
 }
@@ -253,6 +348,25 @@ function VideoIcon() {
     <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24">
       <rect height="14" rx="3" stroke="currentColor" strokeWidth="1.5" width="14" x="3" y="5" />
       <path d="m17 10 4-2v8l-4-2" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24">
+      <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+function GridIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24">
+      <rect height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" width="6" x="3" y="3" />
+      <rect height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" width="6" x="15" y="3" />
+      <rect height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" width="6" x="3" y="15" />
+      <rect height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" width="6" x="15" y="15" />
     </svg>
   );
 }
