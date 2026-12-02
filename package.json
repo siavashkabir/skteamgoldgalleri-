@@ -15,6 +15,7 @@
     "db:migrate-master-admin": "node --env-file=.env.local scripts/migrate-master-admin.mjs",
     "db:migrate-tenant-ownership": "node --env-file=.env.local scripts/migrate-tenant-ownership.mjs",
     "db:migrate-features": "node --env-file=.env.local scripts/migrate-customer-features.mjs",
+    "db:migrate-ai": "node --env-file=.env.local scripts/migrate-ai-gateway.mjs",
     "db:migrate-modules": "node --env-file=.env.local scripts/migrate-platform-modules.mjs",
     "db:migrate-business-categories": "node --env-file=.env.local scripts/migrate-business-categories.mjs",
     "generate:business-configs": "node scripts/generate-business-configs.mjs",

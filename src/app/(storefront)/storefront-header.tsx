@@ -4,6 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "./storefront-provider";
 import LivePriceWidget from "./live-price-widget";
+import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { categoryFilterValue } from "@/lib/category-filters";
 
@@ -15,6 +17,9 @@ export default function StorefrontHeader({
   categories: StorefrontCategory[];
 }) {
   const { itemCount } = useCart();
+  const [search, setSearch] = useState("");
+  const router = useRouter();
+  const pathname = usePathname();
   const isCorporate =
     store.templateId === "corporate" ||
     store.enabledModules.includes("corporate");
@@ -51,6 +56,46 @@ export default function StorefrontHeader({
         </Link>
 
         <nav className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <form
+            className="relative hidden xl:block"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = search.trim();
+              if (!value) return;
+              const homePath = pathname.match(/^\/[^/]+\/(articles|reels|custom-order|contact)/)
+                ? pathname.split("/").slice(0, 2).join("/")
+                : pathname === "/" || pathname.startsWith(`/${store.slug}`)
+                  ? `/${store.slug}`
+                  : "/";
+              router.push(`${homePath}?q=${encodeURIComponent(value)}#products`);
+            }}
+          >
+            <SearchIcon />
+            <input
+              aria-label="جستجوی محصولات"
+              className="h-10 w-52 rounded-xl border border-white/[0.09] bg-white/[0.04] pr-10 pl-3 text-xs outline-none placeholder:text-[#77766e] focus:border-[var(--color-primary)]/50"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="جستجو در فروشگاه..."
+              value={search}
+            />
+            <button
+              aria-label="جستجو در Google"
+              className="absolute left-1 top-1 flex h-8 w-8 items-center justify-center rounded-lg text-[10px] text-[#aaa79b] hover:bg-white/[0.06]"
+              onClick={() => {
+                if (!search.trim()) return;
+                const site = store.domain ? `site:${store.domain} ` : "";
+                window.open(
+                  `https://www.google.com/search?q=${encodeURIComponent(`${site}${search.trim()}`)}`,
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              }}
+              title="جستجو در Google"
+              type="button"
+            >
+              G
+            </button>
+          </form>
           {hasEcommerce && categories.length ? (
             <details className="relative hidden sm:block">
               <summary className="cursor-pointer list-none text-sm text-[#aaa79b] hover:text-[var(--color-primary)]">
@@ -68,15 +113,17 @@ export default function StorefrontHeader({
             محصولات
           </Link> : null}
           {store.enabledModules.includes("articles") ? <Link
-            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}/articles`}
           >
+            <BookIcon />
             مقالات
           </Link> : null}
           {store.enabledModules.includes("reels") ? <Link
-            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}/reels`}
           >
+            <VideoIcon />
             ریلز
           </Link> : null}
           {store.enabledModules.includes("gallery") ? <Link
@@ -180,6 +227,32 @@ function CartIcon() {
         strokeLinejoin="round"
         strokeWidth="1.5"
       />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-[#77766e]" fill="none" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="m16 16 4 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24">
+      <path d="M4 5.5c3.5-1 6-.4 8 1v13c-2-1.4-4.5-2-8-1v-13Zm16 0c-3.5-1-6-.4-8 1v13c2-1.4 4.5-2 8-1v-13Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24">
+      <rect height="14" rx="3" stroke="currentColor" strokeWidth="1.5" width="14" x="3" y="5" />
+      <path d="m17 10 4-2v8l-4-2" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
     </svg>
   );
 }

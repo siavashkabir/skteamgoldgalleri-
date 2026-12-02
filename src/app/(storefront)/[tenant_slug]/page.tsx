@@ -136,7 +136,7 @@ async function StorefrontContent({
 
       {hasGold ? (
         <section className="mx-auto grid max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]">
-          <PriceTrends />
+          <PriceTrends showChart />
           <PriceCalculator />
         </section>
       ) : null}

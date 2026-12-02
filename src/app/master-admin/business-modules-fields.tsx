@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import {
+  getAllowedModules,
   type BusinessCategoryOption,
 } from "@/lib/business-categories";
 import {
-  TENANT_MODULES,
   TENANT_MODULE_LABELS,
   type TenantModule,
 } from "@/lib/tenant-modules";
@@ -18,11 +18,13 @@ export default function BusinessModulesFields({
   categories,
   initialType = "",
   initialModules = ["ecommerce", "gallery"],
+  initialTomanRate = "",
   inputClass,
 }: {
   categories: BusinessCategoryOption[];
   initialType?: string;
   initialModules?: TenantModule[];
+  initialTomanRate?: string;
   inputClass: string;
 }) {
   const savedType = initialType.trim();
@@ -58,11 +60,8 @@ export default function BusinessModulesFields({
       item.label === selectedDefinition?.label,
   );
   // Legacy tenants without a type may already use the gold module.
-  const keepsGold = !category && initialModules.includes("gold_prices");
-  const allowed = category
-    ? category.allowedModules
-    : TENANT_MODULES.filter((module) => keepsGold || module !== "gold_prices");
   const businessType = category ? category.id : choice === CUSTOM ? customType : "";
+  const allowed = getAllowedModules(businessType || null);
 
   function changeType(next: string) {
     setChoice(next);
@@ -112,6 +111,7 @@ export default function BusinessModulesFields({
           </label>
         ) : null}
         <input name="business_type" type="hidden" value={businessType} />
+        <input name="enabled_modules_present" type="hidden" value="1" />
       </div>
       <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
         <legend className="px-2 text-sm font-medium text-[#e5e0d4]">
@@ -157,6 +157,22 @@ export default function BusinessModulesFields({
           ))}
         </div>
       </fieldset>
+      {allowed.includes("gold_prices") || selected.includes("gold_prices") ? (
+        <label className="text-sm text-[#c5c1b6] sm:col-span-2">
+          نرخ بازار دلار (تومان)
+          <input
+            className={inputClass}
+            defaultValue={initialTomanRate}
+            min="1"
+            name="toman_rate"
+            step="any"
+            type="number"
+          />
+          <span className="mt-1 block text-xs text-[#77766e]">
+            فقط برای کسب‌وکارهای دارای ماژول قیمت طلا استفاده می‌شود.
+          </span>
+        </label>
+      ) : null}
     </>
   );
 }

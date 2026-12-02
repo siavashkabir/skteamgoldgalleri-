@@ -100,6 +100,8 @@ export function getAllowedModules(
     "analytics",
     "staff",
     "shipping",
+    "ai",
+    "ai",
   ];
   if (config) {
     return [...new Set([...config.allowed_modules, ...coreModules])] as TenantModule[];

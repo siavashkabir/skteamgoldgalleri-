@@ -9,7 +9,7 @@ import {
   type StorefrontStore,
 } from "@/lib/storefront-types";
 import { filterModulesForBusiness } from "@/lib/business-categories";
-import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
+import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
@@ -156,11 +156,7 @@ export async function getStoreBySlug(
 }
 
 export async function getStoreSlugByDomain(host: string): Promise<string | null> {
-  const normalizedHost = normalizeTenantDomain(host)
-    .replace(/:\d+$/, "")
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
-    .replace(/\.$/, "");
+  const normalizedHost = normalizeTenantHost(host);
   if (!isValidTenantDomain(normalizedHost)) {
     return null;
   }
@@ -170,20 +166,14 @@ export async function getStoreSlugByDomain(host: string): Promise<string | null>
     return null;
   }
 
-  const bareHost = normalizedHost.replace(/^www\./, "");
   const result = await db.execute(
     "SELECT id, domain FROM tenants WHERE domain IS NOT NULL",
   );
   const matchingIds = result.rows
     .filter((row) => {
       const rawDomain = typeof row.domain === "string" ? row.domain : "";
-      const storedHost = normalizeTenantDomain(rawDomain)
-        .replace(/:\d+$/, "")
-        .replace(/^https?:\/\//, "")
-        .replace(/\/.*$/, "")
-        .replace(/\.$/, "")
-        .replace(/^www\./, "");
-      return storedHost === bareHost;
+      const storedHost = normalizeTenantHost(rawDomain);
+      return storedHost === normalizedHost;
     })
     .map((row) => String(row.id));
   if (matchingIds.length !== 1) return null;

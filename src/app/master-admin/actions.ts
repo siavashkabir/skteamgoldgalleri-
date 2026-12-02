@@ -16,6 +16,19 @@ import {
   TENANT_MODULES,
   type TenantModule,
 } from "@/lib/tenant-modules";
+import {
+  TENANT_AI_PROVIDER_IDS,
+  type TenantAiProvider,
+  type TenantAiProviderId,
+} from "@/lib/tenant-ai";
+import {
+  PROVIDER_DEFAULTS,
+  getProviderForPing,
+  pingProvider,
+  recordProviderPing,
+  saveTenantProvider,
+} from "@/lib/ai-gateway";
+import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
 
 export type TenantActionState = {
   error?: string;
@@ -39,8 +52,21 @@ export async function createTenant(
   );
   const status = readTenantStatus(formData);
   const expiryDate = readExpiryDate(formData);
+  const tomanRate = readOptionalPositiveNumber(formData, "toman_rate");
+  const aiProviders = readTenantAiProviders(formData);
+  const phoneNumbers = readText(formData, "phone_numbers")
+    .split(/\r?\n/)
+    .map((phone) => phone.trim())
+    .filter(Boolean);
+  const addressText = readText(formData, "address_text");
+  const locationUrl = readText(formData, "location_url");
+  const instagramUrl = readText(formData, "instagram_url");
+  const telegramUrl = readText(formData, "telegram_url");
+  const whatsappUrl = readText(formData, "whatsapp_url");
   const name = typeof nameEntry === "string" ? nameEntry.trim() : "";
-  const domain = typeof domainEntry === "string" ? domainEntry.trim() : "";
+  const domain = normalizeDomainInput(
+    typeof domainEntry === "string" ? domainEntry : "",
+  );
   const id = crypto.randomUUID();
 
   if (!name) {
@@ -49,8 +75,17 @@ export async function createTenant(
   if (name.length > 120) {
     return { error: "نام فروشگاه نباید بیشتر از ۱۲۰ نویسه باشد." };
   }
-  if (domain.length > 253) {
-    return { error: "نشانی دامنه نباید بیشتر از ۲۵۳ نویسه باشد." };
+  if (domain && !isValidTenantDomain(domain)) {
+    return { error: "نام دامنه معتبر نیست؛ فقط نام میزبان را وارد کنید." };
+  }
+  if (
+    domain &&
+    (await db.execute({
+      sql: "SELECT id FROM tenants WHERE lower(trim(replace(replace(domain, 'https://', ''), 'http://', ''))) = ? LIMIT 1",
+      args: [domain],
+    })).rows.length
+  ) {
+    return { error: "این دامنه قبلاً به فروشگاه دیگری متصل شده است." };
   }
   if (!isEmail(ownerEmail)) {
     return { error: "ایمیل مالک فروشگاه معتبر نیست." };
@@ -65,11 +100,28 @@ export async function createTenant(
   if (await isCustomerEmail(ownerEmail)) {
     return { error: "این ایمیل به حساب مشتری تعلق دارد؛ برای مالک فروشگاه از یک حساب مدیریتی استفاده کنید." };
   }
-  if (!templateId || !status || expiryDate === false) {
+  if (!templateId || !status || expiryDate === false || tomanRate === false || !aiProviders) {
     return { error: "قالب یا وضعیت اشتراک معتبر نیست." };
   }
   if (!enabledModules || businessType.length > 120) {
     return { error: "نوع کسب‌وکار یا ماژول‌های انتخاب‌شده معتبر نیستند." };
+  }
+  for (const [label, value] of [
+    ["موقعیت مکانی", locationUrl],
+    ["اینستاگرام", instagramUrl],
+    ["تلگرام", telegramUrl],
+    ["واتساپ", whatsappUrl],
+  ]) {
+    if (value && !isHttpUrl(value)) {
+      return { error: `نشانی ${label} باید با http یا https شروع شود.` };
+    }
+  }
+  if (
+    addressText.length > 1000 ||
+    phoneNumbers.length > 10 ||
+    phoneNumbers.some((phone) => phone.length > 40)
+  ) {
+    return { error: "اطلاعات تماس معتبر نیستند." };
   }
   const logoResult = await uploadTenantLogo(formData, id);
   if (logoResult.error) return { error: logoResult.error };
@@ -85,8 +137,10 @@ export async function createTenant(
   await db.execute({
     sql: `INSERT INTO tenants
             (id, name, domain, owner_email, business_type, template_id,
-             enabled_modules, kyc_data, logo_url, status, expiry_date, theme_settings)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             enabled_modules, kyc_data, logo_url, status, expiry_date, theme_settings,
+             toman_rate, phone_numbers, address_text, location_url, instagram_url,
+             telegram_url, whatsapp_url, social_links)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       id,
       name,
@@ -100,8 +154,21 @@ export async function createTenant(
       status,
       expiryDate || null,
       JSON.stringify(themeResult.theme),
+      tomanRate,
+      JSON.stringify(phoneNumbers),
+      addressText || null,
+      locationUrl || null,
+      instagramUrl || null,
+      telegramUrl || null,
+      whatsappUrl || null,
+      JSON.stringify({
+        instagram: instagramUrl,
+        telegram: telegramUrl,
+        whatsapp: whatsappUrl,
+      }),
     ],
   });
+  await saveTenantAiProviders(id, aiProviders);
 
   revalidatePath("/master-admin");
   return { success: "فروشگاه جدید با موفقیت اضافه شد." };
@@ -138,12 +205,15 @@ export async function updateTenant(
   const whatsappUrl = readText(formData, "whatsapp_url");
   const tomanRateInput = readText(formData, "toman_rate");
   const tomanRate = tomanRateInput ? Number(tomanRateInput) : null;
+  const aiProviders = readTenantAiProviders(formData);
   const status = readTenantStatus(formData);
   const expiryDate = readExpiryDate(formData);
   const description = readText(formData, "description");
   const id = typeof idEntry === "string" ? idEntry.trim() : "";
   const name = typeof nameEntry === "string" ? nameEntry.trim() : "";
-  const domain = typeof domainEntry === "string" ? domainEntry.trim() : "";
+  const domain = normalizeDomainInput(
+    typeof domainEntry === "string" ? domainEntry : "",
+  );
 
   if (!id) {
     return { error: "شناسه فروشگاه معتبر نیست." };
@@ -168,7 +238,7 @@ export async function updateTenant(
   if (await isCustomerEmail(ownerEmail)) {
     return { error: "این ایمیل به حساب مشتری تعلق دارد؛ برای مالک فروشگاه از یک حساب مدیریتی استفاده کنید." };
   }
-  if (!templateId) {
+  if (!templateId || !aiProviders) {
     return { error: "قالب فروشگاه معتبر نیست." };
   }
   if (!enabledModules || businessType.length > 120) {
@@ -181,15 +251,19 @@ export async function updateTenant(
   const logoResult = await uploadTenantLogo(formData, id);
   if (logoResult.error) return { error: logoResult.error };
   const finalLogoUrl = directLogoUrl || logoResult.url || logoUrl;
-  if (
-    domain.length > 253 ||
-    (domain !== "" &&
-      (!/^[a-zA-Z0-9.-]+$/.test(domain) ||
-        domain.startsWith(".") ||
-        domain.endsWith(".") ||
-        domain.includes("..")))
-  ) {
+  if (domain && !isValidTenantDomain(domain)) {
     return { error: "نام دامنه معتبر نیست؛ فقط نام میزبان را وارد کنید." };
+  }
+  if (
+    domain &&
+    (await db.execute({
+      sql: `SELECT id FROM tenants
+            WHERE lower(trim(replace(replace(domain, 'https://', ''), 'http://', ''))) = ?
+              AND id <> ? LIMIT 1`,
+      args: [domain, id],
+    })).rows.length
+  ) {
+    return { error: "این دامنه قبلاً به فروشگاه دیگری متصل شده است." };
   }
   for (const [label, value] of [
     ["لوگو", finalLogoUrl],
@@ -259,11 +333,66 @@ export async function updateTenant(
   if (result.rowsAffected === 0) {
     return { error: "فروشگاه پیدا نشد." };
   }
+  await saveTenantAiProviders(id, aiProviders);
 
   revalidatePath("/master-admin");
   revalidatePath("/", "layout");
   revalidatePath("/[tenant_slug]", "page");
   return { success: "اطلاعات فروشگاه ذخیره شد." };
+}
+
+export async function pingTenantAiProvider(input: {
+  provider: TenantAiProviderId;
+  apiKey: string;
+  model: string;
+  tenantId?: string;
+}): Promise<{ ok: boolean; message: string }> {
+  await getSuperAdminContext();
+  if (
+    !TENANT_AI_PROVIDER_IDS.includes(input.provider) ||
+    (!input.apiKey.trim() && !input.tenantId) ||
+    input.apiKey.length > 500 ||
+    input.model.length > 200
+  ) {
+    return { ok: false, message: "اطلاعات اتصال معتبر نیست." };
+  }
+  const endpoints: Record<TenantAiProviderId, string> = {
+    groq: "https://api.groq.com/openai/v1/models",
+    mistral: "https://api.mistral.ai/v1/models",
+    openrouter: "https://openrouter.ai/api/v1/models",
+  };
+  try {
+    if (input.tenantId) {
+      const config = {
+        ...await getProviderForPing(
+          input.tenantId,
+          input.provider,
+          input.apiKey || undefined,
+        ),
+        model: input.model,
+      };
+      const result = await pingProvider(config);
+      await recordProviderPing(input.tenantId, input.provider, true, null);
+      return { ok: true, message: `اتصال برقرار است (${result.latencyMs}ms).` };
+    }
+    const response = await fetch(endpoints[input.provider], {
+      headers: { Authorization: `Bearer ${input.apiKey}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return { ok: false, message: `اتصال ناموفق (${response.status})` };
+    return { ok: true, message: "اتصال برقرار است." };
+  } catch (error) {
+    if (input.tenantId) {
+      await recordProviderPing(
+        input.tenantId,
+        input.provider,
+        false,
+        error instanceof Error ? error.message : "اتصال ناموفق",
+      ).catch(() => undefined);
+    }
+    return { ok: false, message: "سرویس در دسترس نیست." };
+  }
 }
 
 export async function saveGlobalBanner(
@@ -417,6 +546,14 @@ function readText(formData: FormData, key: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function normalizeDomainInput(value: string): string {
+  return normalizeTenantDomain(value)
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/\.$/, "")
+    .replace(/:\d+$/, "");
+}
+
 async function readThemeSettings(
   formData: FormData,
   tenantId: unknown,
@@ -530,6 +667,9 @@ function filterForBusiness(
 }
 
 function readTenantModules(formData: FormData): TenantModule[] | null {
+  if (formData.get("enabled_modules_present") !== "1") {
+    return null;
+  }
   const values = formData.getAll("enabled_modules");
   // An explicitly submitted checkbox list replaces the previous module set.
   // Missing modules mean disabled, rather than falling back to legacy modules.
@@ -543,6 +683,55 @@ function readTenantModules(formData: FormData): TenantModule[] | null {
     return null;
   }
   return [...new Set(values)] as TenantModule[];
+}
+
+function readOptionalPositiveNumber(
+  formData: FormData,
+  key: string,
+): number | null | false {
+  const value = readText(formData, key);
+  if (!value) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : false;
+}
+
+function readTenantAiProviders(formData: FormData): TenantAiProvider[] | null {
+  const providers: TenantAiProvider[] = [];
+  for (const provider of TENANT_AI_PROVIDER_IDS) {
+    const apiKey = readText(formData, `ai_${provider}_api_key`);
+    const model = readText(formData, `ai_${provider}_model`);
+    const priority = Number(readText(formData, `ai_${provider}_priority`) || "1");
+    const enabled = formData.get(`ai_${provider}_enabled`) === "on";
+    const hasKey = formData.get(`ai_${provider}_has_key`) === "1";
+    if (
+      apiKey.length > 500 ||
+      model.length > 200 ||
+      (enabled && (!apiKey && !hasKey) || (enabled && !model)) ||
+      !Number.isInteger(priority) ||
+      priority < 1 ||
+      priority > 99
+    ) {
+      return null;
+    }
+    providers.push({ provider, apiKey, hasKey, model, priority, enabled });
+  }
+  return providers;
+}
+
+async function saveTenantAiProviders(
+  tenantId: string,
+  providers: TenantAiProvider[],
+): Promise<void> {
+  for (const provider of providers) {
+    await saveTenantProvider(tenantId, {
+      provider: provider.provider,
+      apiKey: provider.apiKey || undefined,
+      baseUrl: PROVIDER_DEFAULTS[provider.provider].baseUrl,
+      model: provider.model || PROVIDER_DEFAULTS[provider.provider].model,
+      priority: provider.priority,
+      enabled: provider.enabled,
+    });
+  }
 }
 
 function readInitialKyc(formData: FormData): Record<string, string> | null {

@@ -21,6 +21,7 @@ export default async function ProductManager({
   );
   return (
     <ProductManagerClient
+      aiEnabled={context.role === "super_admin" || context.enabledModules.includes("ai")}
       businessKind={businessKind}
       businessFeatures={getBusinessFeatures(context.businessType, context.enabledModules)}
       categories={categories}

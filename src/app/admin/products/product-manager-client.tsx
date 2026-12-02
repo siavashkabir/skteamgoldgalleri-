@@ -12,6 +12,7 @@ import {
 import { useTerminology } from "@/config/terminology-context";
 import { deleteProduct, saveProduct } from "./actions";
 import { DirectImageUpload } from "./direct-image-upload";
+import AiGenerateButton from "../ai-generate-button";
 
 export type AdminProduct = {
   id: string;
@@ -41,11 +42,13 @@ const descriptionPlaceholders: Partial<Record<BusinessKind, string>> = {
 };
 
 export default function ProductManagerClient({
+  aiEnabled,
   businessKind,
   businessFeatures,
   categories,
   products,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
   businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
@@ -55,6 +58,7 @@ export default function ProductManagerClient({
   return (
     <div className="mt-7 space-y-8">
       <ProductForm
+        aiEnabled={aiEnabled}
         businessKind={businessKind}
         businessFeatures={businessFeatures}
         categories={categories}
@@ -71,6 +75,7 @@ export default function ProductManagerClient({
           <div className="grid gap-4 xl:grid-cols-2">
             {products.map((product) => (
               <ProductCard
+                aiEnabled={aiEnabled}
                 businessKind={businessKind}
                 businessFeatures={businessFeatures}
                 categories={categories}
@@ -90,12 +95,14 @@ export default function ProductManagerClient({
 }
 
 function ProductForm({
+  aiEnabled,
   businessKind,
   businessFeatures,
   categories,
   product,
   onCancel,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
   businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
@@ -362,6 +369,13 @@ function ProductForm({
           <span className="mt-1 block text-xs text-[#77766e]">
             متن Markdown، از جمله عنوان‌ها و فهرست‌ها، ذخیره می‌شود.
           </span>
+          {aiEnabled ? (
+            <AiGenerateButton
+              instruction="توضیح محصول فارسی، جذاب و دقیق برای فروشگاه بنویس. خروجی Markdown کوتاه و قابل فروش باشد؛ ویژگی ناموجود اختراع نکن."
+              sourceNames={["name", "price", "weight"]}
+              targetName="description"
+            />
+          ) : null}
         </label>
 
         <label className="flex items-center gap-2 text-sm text-[#c5c1b6] sm:col-span-2">
@@ -394,11 +408,13 @@ function ProductForm({
 }
 
 function ProductCard({
+  aiEnabled,
   businessKind,
   businessFeatures,
   categories,
   product,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
   businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
@@ -412,6 +428,7 @@ function ProductCard({
       {editing ? (
         <div className="p-4 sm:p-5">
           <ProductForm
+            aiEnabled={aiEnabled}
             businessKind={businessKind}
             businessFeatures={businessFeatures}
             categories={categories}

@@ -75,8 +75,8 @@ async function LoginPageContent({
               <span className="text-[#d6ad56]">یک‌جا مدیریت کنید.</span>
             </h1>
             <p className="mt-5 max-w-sm text-base leading-8 text-[#b8b2a3]">
-              به گالری طلای امیر خوش آمدید؛ تجربه‌ای ساده و حرفه‌ای برای
-              حرفه‌ای‌تر بر کسب‌وکار شما.
+              به فضای مدیریت SK Team خوش آمدید؛ زیرساخت یکپارچه برای مدیریت
+              امن و حرفه‌ای فروشگاه‌ها و کسب‌وکارهای شما.
             </p>
           </div>
 
@@ -164,14 +164,14 @@ function Brand() {
   return (
     <div className="relative z-10 flex items-center gap-3">
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#e2c16d]/30 bg-[#d6ad56]/10 text-[#e2c16d]">
-        <span className="text-xl font-semibold">ت</span>
+        <span className="text-sm font-semibold">SK</span>
       </div>
       <div>
         <p className="text-sm font-semibold tracking-wide text-[#f4eddd]">
-          گالری طلای امیر
+          SK Team
         </p>
         <p className="mt-0.5 text-[10px] tracking-[0.18em] text-[#9c927a]">
-          GALLERY MANAGEMENT
+          BUSINESS CLOUD PLATFORM
         </p>
       </div>
     </div>

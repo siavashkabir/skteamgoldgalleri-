@@ -38,7 +38,20 @@ export async function uploadBlobDirect(
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl);
         } else {
-          reject(new Error(xhr.responseText || "آپلود ناموفق بود."));
+          let message = "آپلود ناموفق بود.";
+          try {
+            const response = JSON.parse(xhr.responseText) as { code?: string; error?: string };
+            if (response.code === "InvalidMimeType") {
+              message = "فرمت فایل برای فضای ذخیره‌سازی پشتیبانی نمی‌شود.";
+            } else if (xhr.status === 413) {
+              message = "حجم ویدیو از سقف مجاز ۵۰ مگابایت بیشتر است.";
+            } else if (response.error) {
+              message = response.error;
+            }
+          } catch {
+            // Keep the generic upload message for non-JSON responses.
+          }
+          reject(new Error(message));
         }
       };
       xhr.onerror = () => reject(new Error("خطای ارتباط با سرور."));

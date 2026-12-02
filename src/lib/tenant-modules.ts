@@ -15,6 +15,7 @@ export const TENANT_MODULES = [
   "analytics",
   "staff",
   "shipping",
+  "ai",
 ] as const;
 
 export type TenantModule = (typeof TENANT_MODULES)[number];
@@ -69,4 +70,5 @@ export const TENANT_MODULE_LABELS: Record<TenantModule, string> = {
   analytics: "آنالیتیکس فروشگاه",
   staff: "مدیریت کارمندان",
   shipping: "تنظیمات حمل و نقل",
+  ai: "هوش مصنوعی",
 };

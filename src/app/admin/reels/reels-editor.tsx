@@ -116,6 +116,20 @@ export default function ReelsEditor({
   }
 
   async function processAndRecord() {
+    try {
+      await recordProcessedVideo();
+    } catch (error) {
+      videoRef.current?.pause();
+      setProcessing(false);
+      setStatus(
+        error instanceof Error
+          ? `پردازش ویدیو ناموفق بود: ${error.message}`
+          : "پردازش ویدیو ناموفق بود. دوباره تلاش کنید.",
+      );
+    }
+  }
+
+  async function recordProcessedVideo() {
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video || !sourceUrl) {
@@ -178,9 +192,17 @@ export default function ReelsEditor({
       "video/webm",
     ]
       .find((type) => MediaRecorder.isTypeSupported(type));
+    const recordingDuration = Math.min(
+      Number.isFinite(video.duration) ? video.duration : settings?.maxDuration ?? 60,
+      settings?.maxDuration ?? 60,
+    );
+    const videoBitsPerSecond = Math.max(
+      1_000_000,
+      Math.min(3_000_000, Math.floor((45 * 8_000_000) / Math.max(recordingDuration, 1))),
+    );
     const recorder = supportedMime
-      ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 8_000_000 })
-      : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
+      ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond })
+      : new MediaRecorder(stream, { videoBitsPerSecond });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.push(event.data);
@@ -284,8 +306,16 @@ export default function ReelsEditor({
     setProcessing(true);
     setUploadPercent(0);
     setStatus("در حال آپلود فایل نهایی...");
-    const response = await fetch(outputUrl);
-    const blob = await response.blob();
+    let blob: Blob;
+    try {
+      const response = await fetch(outputUrl);
+      if (!response.ok) throw new Error("فایل پردازش‌شده در مرورگر در دسترس نیست.");
+      blob = await response.blob();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "خواندن فایل نهایی ناموفق بود.");
+      setProcessing(false);
+      return;
+    }
     const isMp4 = blob.type.includes("mp4");
     const extension = isMp4 ? "mp4" : "webm";
     const mimeType = isMp4 ? "video/mp4" : "video/webm";
@@ -340,6 +370,8 @@ export default function ReelsEditor({
           ref={videoRef}
           className="hidden"
           controls={false}
+          playsInline
+          preload="auto"
           onLoadedMetadata={() => {
             const canvas = canvasRef.current;
             if (canvas) {

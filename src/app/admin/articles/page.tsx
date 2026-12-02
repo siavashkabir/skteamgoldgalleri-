@@ -3,6 +3,7 @@ import { getTenantAdminContext } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 import { deleteArticle, saveArticle } from "./actions";
 import ArticleCoverPicker from "./article-cover-picker";
+import AiGenerateButton from "../ai-generate-button";
 
 export default async function ArticlesPage() {
   const context = await getTenantAdminContext();
@@ -41,7 +42,16 @@ export default async function ArticlesPage() {
         <input name="title" required placeholder="عنوان مقاله" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
         <input name="slug" placeholder="نامک (اختیاری)" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
         <ArticleCoverPicker gallery={gallery} />
-        <textarea name="content" required rows={7} placeholder="متن مقاله" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm sm:col-span-2" />
+        <div className="sm:col-span-2">
+          <textarea name="content" required rows={7} placeholder="متن مقاله" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
+          {context.role === "super_admin" || context.enabledModules.includes("ai") ? (
+            <AiGenerateButton
+              instruction="یک مقاله فارسی قابل انتشار، با عنوان‌بندی Markdown و ساختار روشن برای فروشگاه بنویس. بدون ادعای نامطمئن."
+              sourceNames={["title"]}
+              targetName="content"
+            />
+          ) : null}
+        </div>
         <label className="flex items-center gap-2 text-sm text-[#c5c1b6]">
           <input name="is_published" type="checkbox" value="1" /> منتشر شود
         </label>

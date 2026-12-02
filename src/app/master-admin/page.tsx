@@ -14,6 +14,10 @@ import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
 import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 import { parseTenantModules, type TenantModule } from "@/lib/tenant-modules";
+import {
+  parseTenantAiProviders,
+  type TenantAiProvider,
+} from "@/lib/tenant-ai";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +45,7 @@ type Tenant = {
   themeSettings: ThemeSettings;
   status: "active" | "trial" | "suspended";
   expiryDate: string;
+  aiProviders: TenantAiProvider[];
 };
 
 type MasterTool = {
@@ -62,7 +67,7 @@ async function MasterAdminContent() {
   const businessCategories = getBusinessCategoryOptions();
   const { email: accountEmail } = await getSuperAdminContext();
 
-  const [result, platformResult, masterSettingsResult, toolsResult] = await Promise.all([
+  const [result, platformResult, masterSettingsResult, toolsResult, aiProvidersResult] = await Promise.all([
     db.execute(`SELECT id, name, domain, owner_email, template_id, created_at, description, logo_url, hero_title,
                        hero_subtitle, phone_numbers, address_text, location_url,
                        instagram_url, telegram_url, whatsapp_url, toman_rate,
@@ -72,10 +77,27 @@ async function MasterAdminContent() {
     db.execute("SELECT key, value FROM platform_settings"),
     db.execute("SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1"),
     db.execute('SELECT id, name, url, icon FROM master_tools ORDER BY "order", name'),
+    db.execute(`SELECT tenant_id, provider, enabled,
+                      api_key_encrypted IS NOT NULL AS has_key, model, priority
+                FROM ai_providers ORDER BY priority`),
   ]);
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
   );
+  const aiProvidersByTenant = new Map<string, TenantAiProvider[]>();
+  for (const row of aiProvidersResult.rows) {
+    const tenantId = String(row.tenant_id);
+    const current = aiProvidersByTenant.get(tenantId) ?? [];
+    current.push({
+      provider: row.provider as TenantAiProvider["provider"],
+      enabled: Number(row.enabled) === 1,
+      apiKey: "",
+      hasKey: Number(row.has_key) === 1,
+      model: row.model == null ? "" : String(row.model),
+      priority: Number(row.priority),
+    });
+    aiProvidersByTenant.set(tenantId, current);
+  }
   const tenants: Tenant[] = result.rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -106,6 +128,7 @@ async function MasterAdminContent() {
     themeSettings: parseThemeSettings(row.theme_settings),
     status: row.status === "trial" || row.status === "suspended" ? row.status : "active",
     expiryDate: row.expiry_date === null ? "" : String(row.expiry_date),
+    aiProviders: parseTenantAiProviders(aiProvidersByTenant.get(String(row.id))),
   }));
   const tools: MasterTool[] = toolsResult.rows.map((row) => ({
     id: String(row.id),

@@ -9,6 +9,7 @@ import StorefrontFooter from "./storefront-footer";
 import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
 import { TerminologyProvider } from "@/config/terminology-context";
+import StorefrontAssistant from "./storefront-assistant";
 
 export default async function StorefrontFrame({
   children,
@@ -87,6 +88,9 @@ export default async function StorefrontFrame({
               <StorefrontHeader categories={categories} store={store} />
               <main className="flex-1">{children}</main>
               <StorefrontFooter store={store} />
+              {store.enabledModules.includes("ai") ? (
+                <StorefrontAssistant tenantId={store.id} storeName={store.name} />
+              ) : null}
             </>
           )}
         </div>

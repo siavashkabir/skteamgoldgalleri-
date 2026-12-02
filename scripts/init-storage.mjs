@@ -20,6 +20,15 @@ const supabase = createClient(
 );
 
 async function ensureBucket(name, isPublic) {
+  const productMedia = name === "products";
+  const fileSizeLimit = productMedia ? "50MB" : "5MB";
+  const allowedMimeTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+    ...(productMedia ? ["video/mp4", "video/webm", "video/quicktime"] : []),
+  ];
   const { data: bucket, error } = await supabase.storage.getBucket(name);
   if (bucket) {
     if (bucket.public !== isPublic) {
@@ -27,7 +36,13 @@ async function ensureBucket(name, isPublic) {
         `The ${name} bucket must be ${isPublic ? "public" : "private"}.`,
       );
     }
-    console.log(`Verified ${isPublic ? "public" : "private"} ${name} bucket.`);
+    const { error: updateError } = await supabase.storage.updateBucket(name, {
+      public: isPublic,
+      fileSizeLimit,
+      allowedMimeTypes,
+    });
+    if (updateError) throw updateError;
+    console.log(`Updated and verified ${isPublic ? "public" : "private"} ${name} bucket.`);
     return;
   }
   if (!error?.message.toLowerCase().includes("not found")) {
@@ -36,8 +51,8 @@ async function ensureBucket(name, isPublic) {
 
   const { error: createError } = await supabase.storage.createBucket(name, {
     public: isPublic,
-    fileSizeLimit: "5MB",
-    allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
+    fileSizeLimit,
+    allowedMimeTypes,
   });
   if (createError) {
     throw createError;

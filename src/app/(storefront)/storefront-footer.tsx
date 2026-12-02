@@ -17,8 +17,11 @@ export default async function StorefrontFooter({
     const safeHref = safeExternalUrl(href);
     return safeHref ? [{ label: socialLabel(label), href: safeHref }] : [];
   });
-  const mapUrl = safeExternalUrl(store.locationUrl);
   const mapQuery = store.addressText || store.locationUrl || "";
+  const mapEmbedUrl = mapQuery
+    ? `https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`
+    : null;
+  const mapUrl = safeExternalUrl(store.locationUrl);
   const navigationQuery = encodeURIComponent(mapQuery);
   const platformUrl = safeExternalUrl(platform.url) || "https://skteam.ir";
   const isCorporate =
@@ -84,15 +87,14 @@ export default async function StorefrontFooter({
             </div>
           ) : null}
           </div>
-          {mapUrl ? (
+          {mapEmbedUrl ? (
             <div className="space-y-3">
               <iframe
                 allowFullScreen
                 className="h-48 w-full rounded-xl border border-white/[0.08]"
                 loading="lazy"
-                referrerPolicy="no-referrer"
-                sandbox="allow-scripts allow-popups allow-forms"
-                src={mapUrl}
+                referrerPolicy="strict-origin-when-cross-origin"
+                src={mapEmbedUrl}
                 title={`موقعیت مکانی ${store.name}`}
               />
               <div className="flex flex-wrap gap-2">
@@ -154,10 +156,16 @@ function safeExternalUrl(value: string | null): string | null {
     return null;
   }
   try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
+    let urlStr = value.trim();
+    if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
+      urlStr = "https://" + urlStr;
+    }
+    const url = new URL(urlStr);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      url.protocol = "https:";
+      return url.toString();
+    }
+    return null;
   } catch {
     return null;
   }

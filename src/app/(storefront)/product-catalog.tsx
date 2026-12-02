@@ -35,6 +35,7 @@ export default function ProductCatalog({
   const pathname = usePathname();
   const router = useRouter();
   const selectedFilter = searchParams.get("category");
+  const searchTerm = searchParams.get("q")?.trim().toLocaleLowerCase("fa-IR") ?? "";
   const safeCategories = useMemo(
     () =>
       Array.isArray(categories)
@@ -74,7 +75,14 @@ export default function ProductCatalog({
     return [...options.values()];
   }, [safeCategories, safeProducts]);
   const visibleProducts = useMemo(() => {
-    if (!selectedFilter) return safeProducts;
+    const searchFiltered = searchTerm
+      ? safeProducts.filter((product) =>
+          [product.name, product.description, product.categoryName]
+            .filter((value): value is string => Boolean(value))
+            .some((value) => value.toLocaleLowerCase("fa-IR").includes(searchTerm)),
+        )
+      : safeProducts;
+    if (!selectedFilter) return searchFiltered;
     if (selectedFilter === "men" || selectedFilter === "women") {
       const included = new Set(
         categoryOptions
@@ -85,7 +93,7 @@ export default function ProductCatalog({
       const categoryById = new Map(
         categoryOptions.map((category) => [category.id, category]),
       );
-      return safeProducts.filter((product) => {
+      return searchFiltered.filter((product) => {
         const categoryName =
           product.categoryName ??
           (product.categoryId ? categoryById.get(product.categoryId)?.name : null);
@@ -113,14 +121,14 @@ export default function ProductCatalog({
         .filter((category) => included.has(category.id))
         .map((category) => normalizeCategoryName(category.name)),
     );
-    return safeProducts.filter(
+    return searchFiltered.filter(
       (product) =>
         (typeof product.categoryId === "string" &&
           included.has(product.categoryId)) ||
         (typeof product.categoryName === "string" &&
           includedNames.has(normalizeCategoryName(product.categoryName))),
     );
-  }, [categoryOptions, safeProducts, selectedFilter]);
+  }, [categoryOptions, safeProducts, searchTerm, selectedFilter]);
 
   function selectCategory(category: StorefrontCategory | null) {
     const filter = category ? categoryFilterValue(category) : null;
