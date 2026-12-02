@@ -40,7 +40,8 @@ const schema = [
     kyc_data TEXT NOT NULL DEFAULT '{}',
     license_url TEXT,
     legal_agreed_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
   `CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY,
@@ -191,7 +192,7 @@ const schema = [
   )`,
   `CREATE TABLE IF NOT EXISTS ai_providers (
     tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter')),
+    provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter', 'custom')),
     api_key_encrypted TEXT,
     base_url TEXT NOT NULL,
     model TEXT NOT NULL,

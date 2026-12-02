@@ -1,4 +1,4 @@
-export const TENANT_AI_PROVIDER_IDS = ["groq", "mistral", "openrouter"] as const;
+export const TENANT_AI_PROVIDER_IDS = ["groq", "mistral", "openrouter", "custom"] as const;
 
 export type TenantAiProviderId = (typeof TENANT_AI_PROVIDER_IDS)[number];
 
@@ -15,6 +15,7 @@ export const TENANT_AI_PROVIDER_LABELS: Record<TenantAiProviderId, string> = {
   groq: "Groq",
   mistral: "Mistral AI",
   openrouter: "OpenRouter",
+  custom: "API سازگار با OpenAI",
 };
 
 export const DEFAULT_TENANT_AI_PROVIDERS: TenantAiProvider[] =
@@ -27,7 +28,9 @@ export const DEFAULT_TENANT_AI_PROVIDERS: TenantAiProvider[] =
       ? "llama-3.3-70b-versatile"
       : provider === "mistral"
         ? "mistral-small-latest"
-        : "openai/gpt-4o-mini",
+        : provider === "openrouter"
+          ? "openai/gpt-4o-mini"
+          : "gpt-4o-mini",
     priority: index + 1,
   }));
 

@@ -360,6 +360,7 @@ export async function pingTenantAiProvider(input: {
     groq: "https://api.groq.com/openai/v1/models",
     mistral: "https://api.mistral.ai/v1/models",
     openrouter: "https://openrouter.ai/api/v1/models",
+    custom: "https://api.openai.com/v1/models",
   };
   try {
     if (input.tenantId) {

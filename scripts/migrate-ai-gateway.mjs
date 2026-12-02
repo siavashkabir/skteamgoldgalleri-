@@ -12,11 +12,50 @@ const client = createClient({
 });
 
 try {
+  const tableDefinition = await client.execute(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ai_providers'`,
+  );
+  const oldSql =
+    tableDefinition.rows[0]?.sql == null
+      ? ""
+      : String(tableDefinition.rows[0].sql);
+  if (oldSql && !oldSql.includes("'custom'")) {
+    await client.batch(
+      [
+        `ALTER TABLE ai_providers RENAME TO ai_providers_legacy`,
+        `CREATE TABLE ai_providers (
+          tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+          provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter', 'custom')),
+          api_key_encrypted TEXT,
+          base_url TEXT NOT NULL,
+          model TEXT NOT NULL,
+          priority INTEGER NOT NULL DEFAULT 0,
+          enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+          last_ping_at TEXT,
+          last_ping_ok INTEGER,
+          last_ping_error TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (tenant_id, provider)
+        )`,
+        `INSERT INTO ai_providers (
+          tenant_id, provider, api_key_encrypted, base_url, model, priority,
+          enabled, last_ping_at, last_ping_ok, last_ping_error, created_at, updated_at
+        )
+        SELECT tenant_id, provider, api_key_encrypted, base_url, model, priority,
+          enabled, last_ping_at, last_ping_ok, last_ping_error, created_at, updated_at
+        FROM ai_providers_legacy`,
+        `DROP TABLE ai_providers_legacy`,
+      ],
+      "write",
+    );
+  }
+
   await client.batch(
     [
       `CREATE TABLE IF NOT EXISTS ai_providers (
         tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-        provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter')),
+        provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter', 'custom')),
         api_key_encrypted TEXT,
         base_url TEXT NOT NULL,
         model TEXT NOT NULL,

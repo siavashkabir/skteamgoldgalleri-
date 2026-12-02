@@ -111,7 +111,20 @@ export async function POST(request: Request) {
           `- ${String(row.name)}${row.price == null ? "" : `، قیمت ${Number(row.price).toLocaleString("fa-IR")} تومان`}${row.description ? `: ${String(row.description).slice(0, 180)}` : ""}`,
       )
       .join("\n");
-    const system = `تو دستیار فروشگاه «${store.name}» هستی. فقط به پرسش‌های مربوط به این فروشگاه پاسخ کوتاه، مؤدب و فارسی بده. اطلاعات ناموجود را حدس نزن و برای سفارش یا جزئیات خاص به مدیر فروشگاه ارجاع بده.\n${store.description ? `معرفی فروشگاه: ${store.description.slice(0, 1000)}\n` : ""}${catalog ? `فهرست نمونه محصولات:\n${catalog}` : "فهرست محصول در دسترس نیست."}`;
+    const persona = await readTenantAiPersona(store.id);
+    const modeInstruction =
+      persona.mode === "secretary"
+        ? "نقش تو منشی فروشگاه است؛ برای هماهنگی سفارش و درخواست تماس، اطلاعات لازم را مرتب و کوتاه بپرس."
+        : persona.mode === "general"
+          ? "نقش تو پاسخگویی عمومی است؛ فقط درباره موضوعات مجاز زیر پاسخ بده و موارد خارج دامنه را به‌صراحت خارج از دامنه اعلام کن."
+          : "نقش تو دستیار تخصصی این سایت است؛ پاسخ‌ها را بر پایه محصولات، خدمات و اطلاعات همان فروشگاه بده.";
+    const topicsInstruction = persona.allowedTopics
+      ? `موضوعات مجاز:\n${persona.allowedTopics}`
+      : "";
+    const customInstruction = persona.customPrompt
+      ? `دستورالعمل اختصاصی مالک فروشگاه:\n${persona.customPrompt}`
+      : "";
+    const system = `تو دستیار فروشگاه «${store.name}» هستی. ${modeInstruction} فقط پاسخ کوتاه، مؤدب و فارسی بده. اطلاعات ناموجود را حدس نزن و برای جزئیات تأمین‌نشده به مدیر فروشگاه ارجاع بده.\n${topicsInstruction}\n${customInstruction}\n${store.description ? `معرفی فروشگاه: ${store.description.slice(0, 1000)}\n` : ""}${catalog ? `فهرست نمونه محصولات:\n${catalog}` : "فهرست محصول در دسترس نیست."}`;
     const messages: ChatMessage[] = [
       { role: "system", content: system },
       ...historyRows.map((item) => ({
@@ -215,6 +228,36 @@ function cleanId(value: unknown) {
     /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value)
     ? value
     : null;
+}
+
+async function readTenantAiPersona(tenantId: string) {
+  try {
+    const result = await db.execute({
+      sql: `SELECT ai_persona_mode, ai_allowed_topics, ai_custom_prompt
+            FROM tenants WHERE id = ? LIMIT 1`,
+      args: [tenantId],
+    });
+    const row = result.rows[0];
+    const mode =
+      row?.ai_persona_mode === "secretary" ||
+      row?.ai_persona_mode === "general"
+        ? row.ai_persona_mode
+        : "site";
+    return {
+      mode,
+      allowedTopics:
+        row?.ai_allowed_topics == null
+          ? ""
+          : String(row.ai_allowed_topics).slice(0, 2000),
+      customPrompt:
+        row?.ai_custom_prompt == null
+          ? ""
+          : String(row.ai_custom_prompt).slice(0, 5000),
+    };
+  } catch (error) {
+    console.warn("AI persona settings unavailable; using site-specific defaults.", error);
+    return { mode: "site" as const, allowedTopics: "", customPrompt: "" };
+  }
 }
 
 function chatError(error: unknown) {

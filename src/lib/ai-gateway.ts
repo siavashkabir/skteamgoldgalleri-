@@ -9,7 +9,7 @@ import {
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { db } from "@/lib/db";
 
-export const AI_PROVIDER_IDS = ["groq", "mistral", "openrouter"] as const;
+export const AI_PROVIDER_IDS = ["groq", "mistral", "openrouter", "custom"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -43,6 +43,11 @@ export const PROVIDER_DEFAULTS: Record<
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "openai/gpt-4o-mini",
+  },
+  custom: {
+    label: "API سازگار با OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
   },
 };
 

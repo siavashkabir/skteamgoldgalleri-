@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 type Provider = {
-  id: "groq" | "mistral" | "openrouter";
+  id: "groq" | "mistral" | "openrouter" | "custom";
   label: string;
   baseUrl: string;
   model: string;

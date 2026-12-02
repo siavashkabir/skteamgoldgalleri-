@@ -47,7 +47,10 @@ async function StorefrontContent({
   if (!store) {
     notFound();
   }
-  let catalog = { categories: [], products: [] };
+  let catalog: Awaited<ReturnType<typeof getStorefrontCatalog>> = {
+    categories: [],
+    products: [],
+  };
   let customerState = null;
   try {
     [catalog, customerState] = await Promise.all([
