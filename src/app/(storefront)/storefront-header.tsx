@@ -127,6 +127,13 @@ export default function StorefrontHeader({
             <VideoIcon />
             ریلز
           </Link> : null}
+          {hasEcommerce ? <Link
+            aria-label="علاقه‌مندی‌ها"
+            className="flex items-center rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
+            href="/wishlist"
+          >
+            ♡
+          </Link> : null}
           {store.enabledModules.includes("gallery") ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}/custom-order`}
@@ -138,13 +145,6 @@ export default function StorefrontHeader({
             href={`/${store.slug}/contact`}
           >
             تماس با ما
-          </Link> : null}
-          {hasEcommerce ? <Link
-            aria-label="علاقه‌مندی‌ها"
-            className="hidden rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
-            href="/wishlist"
-          >
-            ♡
           </Link> : null}
           {hasEcommerce ? <Link
             className="flex items-center gap-2 rounded-xl border border-white/[0.09] px-3 py-2.5 text-sm text-[var(--color-text)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] sm:px-4"
@@ -328,7 +328,7 @@ function CartIcon() {
 
 function SearchIcon() {
   return (
-    <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-[#77766e]" fill="none" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#77766e]" fill="none" viewBox="0 0 24 24">
       <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6" />
       <path d="m16 16 4 4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
     </svg>

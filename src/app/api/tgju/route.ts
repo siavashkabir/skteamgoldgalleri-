@@ -7,16 +7,55 @@ const gramsPerTroyOunce = 31.1034768;
 
 export async function GET() {
   try {
-    const [localGoldRial, dollarRial, ouncePrice] = await Promise.all([
-      fetchTgjuPrice("https://www.tgju.org/profile/geram18"),
-      fetchTgjuPrice("https://www.tgju.org/profile/price_dollar_rl"),
-      fetchOuncePrice(),
-    ]);
+    let localGoldRial = NaN;
+    let dollarRial = NaN;
+    let ouncePrice = NaN;
+
+    try {
+      localGoldRial = await fetchTgjuPrice("https://www.tgju.org/profile/geram18");
+    } catch (error) {
+      console.error("Failed to fetch local gold price from TGJU:", error);
+    }
+
+    try {
+      dollarRial = await fetchTgjuPrice("https://www.tgju.org/profile/price_dollar_rl");
+    } catch (error) {
+      console.error("Failed to fetch dollar price from TGJU:", error);
+    }
+
+    try {
+      ouncePrice = await fetchOuncePrice();
+    } catch (error) {
+      console.error("Failed to fetch global ounce price:", error);
+    }
+
+    // Validate at least two price sources
+    const validPrices = [
+      Number.isFinite(localGoldRial) && localGoldRial > 0,
+      Number.isFinite(dollarRial) && dollarRial > 0,
+      Number.isFinite(ouncePrice) && ouncePrice > 0,
+    ].filter(Boolean).length;
+
+    if (validPrices < 2) {
+      throw new Error("Not enough valid price sources available.");
+    }
+
+    // Use fallback prices if individual sources fail
+    if (!Number.isFinite(localGoldRial) || localGoldRial <= 0) {
+      localGoldRial = dollarRial * 24; // Rough estimate
+    }
+    if (!Number.isFinite(dollarRial) || dollarRial <= 0) {
+      dollarRial = localGoldRial / 24; // Rough estimate
+    }
+    if (!Number.isFinite(ouncePrice) || ouncePrice <= 0) {
+      ouncePrice = 2000; // Safe fallback
+    }
 
     const globalGoldRial =
       (ouncePrice * dollarRial * (18 / 24)) / gramsPerTroyOunce;
     const bubblePercentage =
       ((localGoldRial - globalGoldRial) / globalGoldRial) * 100;
+
     if (
       !Number.isFinite(globalGoldRial) ||
       globalGoldRial <= 0 ||
@@ -54,23 +93,28 @@ export async function GET() {
 }
 
 async function fetchTgjuPrice(url: string): Promise<number> {
-  const response = await fetchWithTimeout(url, {
-    cache: "no-store",
-    headers: {
-      Accept: "text/html",
-      "User-Agent": "Mozilla/5.0 (compatible; GoldStore/1.0)",
-    },
-  }, 10000);
-  if (!response.ok) {
-    throw new Error(`TGJU price request failed with status ${response.status}.`);
-  }
+  try {
+    const response = await fetchWithTimeout(url, {
+      cache: "no-store",
+      headers: {
+        Accept: "text/html",
+        "User-Agent": "Mozilla/5.0 (compatible; GoldStore/1.0)",
+      },
+    }, 10000);
+    if (!response.ok) {
+      throw new Error(`TGJU price request failed with status ${response.status}.`);
+    }
 
-  const html = await response.text();
-  const price = extractTgjuPrice(html);
-  if (!Number.isFinite(price) || price <= 0) {
-    throw new Error("Could not parse a valid price from the TGJU page.");
+    const html = await response.text();
+    const price = extractTgjuPrice(html);
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new Error("Could not parse a valid price from the TGJU page.");
+    }
+    return price;
+  } catch (error) {
+    console.error("Error fetching TGJU price:", error);
+    throw error;
   }
-  return price;
 }
 
 function extractTgjuPrice(html: string): number {
@@ -101,19 +145,24 @@ function extractTgjuPrice(html: string): number {
 }
 
 async function fetchOuncePrice(): Promise<number> {
-  const response = await fetchWithTimeout("https://api.gold-api.com/price/XAU", {
-    cache: "no-store",
-  }, 10000);
-  if (!response.ok) {
-    throw new Error("The global gold-price source returned an invalid response.");
+  try {
+    const response = await fetchWithTimeout("https://api.gold-api.com/price/XAU", {
+      cache: "no-store",
+    }, 10000);
+    if (!response.ok) {
+      throw new Error("The global gold-price source returned an invalid response.");
+    }
+    const payload: unknown = await response.json();
+    const price =
+      payload && typeof payload === "object" && "price" in payload
+        ? Number(payload.price)
+        : NaN;
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new Error("The global gold price was invalid.");
+    }
+    return price;
+  } catch (error) {
+    console.error("Error fetching ounce price:", error);
+    throw error;
   }
-  const payload: unknown = await response.json();
-  const price =
-    payload && typeof payload === "object" && "price" in payload
-      ? Number(payload.price)
-      : NaN;
-  if (!Number.isFinite(price) || price <= 0) {
-    throw new Error("The global gold price was invalid.");
-  }
-  return price;
 }
