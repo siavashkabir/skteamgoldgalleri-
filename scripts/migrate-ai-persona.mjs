@@ -18,7 +18,7 @@ try {
     ["ai_persona_mode", "TEXT NOT NULL DEFAULT 'site'"],
     ["ai_allowed_topics", "TEXT NOT NULL DEFAULT ''"],
     ["ai_custom_prompt", "TEXT NOT NULL DEFAULT ''"],
-    ["updated_at", "TEXT NOT NULL DEFAULT (datetime('now'))"],
+    ["updated_at", "TEXT NOT NULL DEFAULT ''"],
   ];
   for (const [name, definition] of additions) {
     if (!columns.has(name)) {
