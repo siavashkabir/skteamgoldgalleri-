@@ -7,7 +7,12 @@ import StorefrontPage from "./(storefront)/[tenant_slug]/page";
 import { StorefrontProvider } from "./(storefront)/storefront-provider";
 
 export default async function Home() {
-  const requestStoreSlug = await getRequestStoreSlug();
+  let requestStoreSlug: string | null = null;
+  try {
+    requestStoreSlug = await getRequestStoreSlug();
+  } catch (error) {
+    console.error("Could not resolve the storefront host:", error);
+  }
   if (requestStoreSlug) {
     return (
       <StorefrontProvider>
@@ -21,7 +26,12 @@ export default async function Home() {
     );
   }
 
-  const profile = await getOptionalAuthenticatedProfile();
+  let profile = null;
+  try {
+    profile = await getOptionalAuthenticatedProfile();
+  } catch (error) {
+    console.error("Could not read the authenticated profile:", error);
+  }
   if (!profile) {
     redirect(`/${DEFAULT_STORE_SLUG}`);
   }

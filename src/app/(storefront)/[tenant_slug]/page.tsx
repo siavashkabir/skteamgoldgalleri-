@@ -38,14 +38,25 @@ async function StorefrontContent({
   params: Promise<{ tenant_slug: string }>;
 }) {
   const { tenant_slug: slug } = await params;
-  const store = await getStoreBySlug(slug);
+  let store = null;
+  try {
+    store = await getStoreBySlug(slug);
+  } catch (error) {
+    console.error("Could not load storefront settings:", error);
+  }
   if (!store) {
     notFound();
   }
-  const [catalog, customerState] = await Promise.all([
-    getStorefrontCatalog(store.id),
-    getStorefrontCustomerState(store.id),
-  ]);
+  let catalog = { categories: [], products: [] };
+  let customerState = null;
+  try {
+    [catalog, customerState] = await Promise.all([
+      getStorefrontCatalog(store.id),
+      getStorefrontCustomerState(store.id),
+    ]);
+  } catch (error) {
+    console.error("Could not load storefront catalog:", error);
+  }
   const isCorporate =
     store.templateId === "corporate" ||
     store.enabledModules.includes("corporate");

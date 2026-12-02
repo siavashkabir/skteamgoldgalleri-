@@ -53,12 +53,24 @@ export async function middleware(request: NextRequest) {
       (value) =>
         pathname === `/${value}` || pathname.startsWith(`/${value}/`),
     );
-    if (
-      alias
-    ) {
+    const alreadyRedirected =
+      request.cookies.get("skteam_alias_cleaned")?.value === "1";
+    if (alias && !alreadyRedirected) {
       const cleanUrl = request.nextUrl.clone();
-      cleanUrl.pathname = pathname.slice(alias.length + 1) || "/";
-      return NextResponse.redirect(cleanUrl, 308);
+      const cleanedPathname = pathname.slice(alias.length + 1) || "/";
+      if (cleanedPathname === pathname) {
+        return NextResponse.next();
+      }
+      cleanUrl.pathname = cleanedPathname;
+      const redirectResponse = NextResponse.redirect(cleanUrl, 308);
+      redirectResponse.cookies.set("skteam_alias_cleaned", "1", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/",
+        maxAge: 300,
+      });
+      return redirectResponse;
     }
   }
 
@@ -98,13 +110,17 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const { error } = await supabase.auth.getClaims();
-  if (
-    error &&
-    error.status !== 401 &&
-    error.name !== "AuthSessionMissingError"
-  ) {
-    throw error;
+  try {
+    const { error } = await supabase.auth.getClaims();
+    if (
+      error &&
+      error.status !== 401 &&
+      error.name !== "AuthSessionMissingError"
+    ) {
+      console.error("Middleware authentication check failed:", error);
+    }
+  } catch (error) {
+    console.error("Middleware authentication check could not complete:", error);
   }
 
   return response;
