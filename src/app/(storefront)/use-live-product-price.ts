@@ -14,8 +14,8 @@ export function useLiveProductPrice(
     product.weight > 0;
   const labor = product.laborPercentage ?? 0;
   const livePrice =
-    isGold && price?.reliable && price.eighteenKPrice > 0
-      ? price.eighteenKPrice * product.weight! * (1 + labor / 100)
+    isGold && price?.reliable && (price.eighteenKPrice ?? 0) > 0
+      ? (price.eighteenKPrice ?? 0) * product.weight! * (1 + labor / 100)
       : null;
 
   return {
@@ -24,6 +24,6 @@ export function useLiveProductPrice(
         ? livePrice
         : product.price,
     isWaitingForPrice:
-      isGold && (!price?.reliable || price.eighteenKPrice <= 0),
+      isGold && (!price?.reliable || (price.eighteenKPrice ?? 0) <= 0),
   };
 }

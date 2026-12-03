@@ -9,16 +9,16 @@ import {
 } from "react";
 
 export type MarketPrice = {
-  ouncePrice: number;
-  dollarPrice: number;
+  ouncePrice?: number;
+  dollarPrice?: number;
   euroPrice?: number;
   dirhamPrice?: number;
   liraPrice?: number;
   yuanPrice?: number;
-  eighteenKPrice: number;
+  eighteenKPrice?: number;
   localEighteenKPrice?: number;
-  globalEighteenKPrice: number;
-  bubblePercentage: number;
+  globalEighteenKPrice?: number;
+  bubblePercentage?: number;
   updatedAt: string;
   reliable: boolean;
   pricingPolicy?: string;
@@ -135,13 +135,7 @@ function isMarketPrice(value: unknown): value is MarketPrice {
     value !== null
   ) {
     const candidate = value as Record<string, unknown>;
-    const requiredNumbers = [
-      "ouncePrice",
-      "dollarPrice",
-      "eighteenKPrice",
-      "globalEighteenKPrice",
-      "bubblePercentage",
-    ];
+    const requiredNumbers = ["eighteenKPrice", "dollarPrice"];
     const optionalNumbers = [
       "euroPrice",
       "dirhamPrice",
@@ -152,8 +146,9 @@ function isMarketPrice(value: unknown): value is MarketPrice {
     return (
       requiredNumbers.every(
         (key) =>
-          typeof candidate[key] === "number" &&
-          Number.isFinite(candidate[key]),
+          candidate[key] === undefined ||
+          (typeof candidate[key] === "number" &&
+            Number.isFinite(candidate[key])),
       ) &&
       optionalNumbers.every(
         (key) =>
@@ -162,7 +157,9 @@ function isMarketPrice(value: unknown): value is MarketPrice {
             Number.isFinite(candidate[key])),
       ) &&
       typeof candidate.updatedAt === "string"
-      && candidate.reliable === true
+      && candidate.reliable === true &&
+      typeof candidate.items === "object" &&
+      candidate.items !== null
     );
   }
 

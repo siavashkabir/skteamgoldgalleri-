@@ -21,9 +21,12 @@ export default function CartContent() {
   const { price } = useMarketPrice();
   const liveItems = items.map((item) => {
     const unitPrice =
-      price?.reliable && item.weight !== null && item.weight > 0
+      price?.reliable &&
+      (price.eighteenKPrice ?? 0) > 0 &&
+      item.weight !== null &&
+      item.weight > 0
         ? Math.round(
-            price.eighteenKPrice *
+            (price.eighteenKPrice ?? 0) *
               item.weight *
               (1 + (item.laborPercentage ?? 0) / 100),
           )
