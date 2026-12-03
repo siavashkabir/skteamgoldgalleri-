@@ -9,7 +9,6 @@ import {
   TENANT_MODULE_LABELS,
   type TenantModule,
 } from "@/lib/tenant-modules";
-import { BUSINESS_TYPES } from "@/lib/tenant-features";
 
 const CUSTOM = "__custom__";
 const NONE = "";
@@ -20,44 +19,37 @@ export default function BusinessModulesFields({
   initialModules = ["ecommerce", "gallery"],
   initialTomanRate = "",
   inputClass,
+  onModulesChange,
 }: {
   categories: BusinessCategoryOption[];
   initialType?: string;
   initialModules?: TenantModule[];
   initialTomanRate?: string;
   inputClass: string;
+  onModulesChange?: (modules: TenantModule[]) => void;
 }) {
   const savedType = initialType.trim();
-  const initialDefinition = BUSINESS_TYPES.find(
-    (item) => item.code === savedType || item.label === savedType,
-  );
   const initialCategory = categories.find(
     (category) =>
       category.id === savedType ||
-      category.id === initialDefinition?.code ||
-      category.label === savedType ||
-      category.label === initialDefinition?.label,
+      category.label === savedType,
   );
   const [choice, setChoice] = useState(
-    initialDefinition
-      ? initialDefinition.code
-      : initialCategory
-        ? initialCategory.id
-        : savedType
-          ? CUSTOM
-          : NONE,
+    initialCategory
+      ? initialCategory.id
+      : savedType
+        ? CUSTOM
+        : NONE,
   );
   const [customType, setCustomType] = useState(
-    initialCategory || initialDefinition ? "" : savedType,
+    initialCategory ? "" : savedType,
   );
   const [selected, setSelected] = useState<TenantModule[]>(initialModules);
 
-  const selectedDefinition = BUSINESS_TYPES.find((item) => item.code === choice);
   const category = categories.find(
     (item) =>
       item.id === choice ||
-      item.id === selectedDefinition?.code ||
-      item.label === selectedDefinition?.label,
+      item.label === choice,
   );
   // Legacy tenants without a type may already use the gold module.
   const businessType = category ? category.id : choice === CUSTOM ? customType : "";
@@ -65,18 +57,21 @@ export default function BusinessModulesFields({
 
   function changeType(next: string) {
     setChoice(next);
-    const definition = BUSINESS_TYPES.find((item) => item.code === next);
     const nextCategory = categories.find(
       (item) =>
         item.id === next ||
-        item.id === definition?.code ||
-        item.label === definition?.label,
+        item.label === next,
     );
     if (nextCategory) {
-      setSelected(nextCategory.recommendedModules);
+      updateModules(nextCategory.recommendedModules);
     } else {
-      setSelected((current) => current.filter((module) => module !== "gold_prices"));
+      updateModules(selected.filter((module) => module !== "gold_prices"));
     }
+  }
+
+  function updateModules(next: TenantModule[]) {
+    setSelected(next);
+    onModulesChange?.(next);
   }
 
   return (
@@ -90,8 +85,8 @@ export default function BusinessModulesFields({
             value={choice}
           >
             <option value={NONE}>انتخاب رسته (اختیاری)</option>
-            {BUSINESS_TYPES.map((item) => (
-              <option key={item.code} value={item.code}>
+            {categories.map((item) => (
+              <option key={item.id} value={item.id}>
                 {item.label}
               </option>
             ))}
@@ -124,10 +119,10 @@ export default function BusinessModulesFields({
                 checked={selected.includes(module)}
                 name="enabled_modules"
                 onChange={(event) =>
-                  setSelected((current) =>
+                  updateModules(
                     event.target.checked
-                      ? [...current, module]
-                      : current.filter((item) => item !== module),
+                      ? [...selected, module]
+                      : selected.filter((item) => item !== module),
                   )
                 }
                 type="checkbox"
@@ -143,10 +138,10 @@ export default function BusinessModulesFields({
                 checked={selected.includes(module)}
                 name="enabled_modules"
                 onChange={(event) =>
-                  setSelected((current) =>
+                  updateModules(
                     event.target.checked
-                      ? [...current, module]
-                      : current.filter((item) => item !== module),
+                      ? [...selected, module]
+                      : selected.filter((item) => item !== module),
                   )
                 }
                 type="checkbox"

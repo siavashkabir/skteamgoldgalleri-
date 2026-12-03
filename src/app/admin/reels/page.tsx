@@ -4,10 +4,11 @@ import { getTenantAdminContext } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 import ReelsEditor from "./reels-editor";
 import { deleteReel, saveReel } from "./actions";
+import AiGenerateButton from "../ai-generate-button";
 
 export default async function ReelsPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("reels")) notFound();
+  if (!context.enabledModules.includes("reels")) notFound();
   const [reels, tenant, reelSettingsResult] = await Promise.all([
     db.execute({
       sql: `SELECT id, title, video_url, caption, created_at
@@ -60,8 +61,26 @@ export default async function ReelsPage() {
       </div>
       <form action={saveReel} className="mt-5 grid gap-3 rounded-2xl border border-white/[0.08] bg-[#171716] p-5 sm:grid-cols-2">
         <input name="video_url" required readOnly placeholder="آدرس ویدیو پس از آپلود نهایی" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm sm:col-span-2" />
-        <input name="title" required placeholder="عنوان ریلز" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
-        <input name="caption" placeholder="توضیح کوتاه" className="rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
+        <label className="text-xs text-[#aaa79b]">
+          عنوان ریلز
+          <input name="title" required placeholder="عنوان جذاب و کوتاه" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
+          <AiGenerateButton
+            instruction="یک عنوان کوتاه و جذاب برای ریلز بنویس؛ فقط یک عنوان بدون توضیح اضافی."
+            kind="reel"
+            sourceNames={["caption"]}
+            targetName="title"
+          />
+        </label>
+        <label className="text-xs text-[#aaa79b]">
+          کپشن ریلز
+          <input name="caption" placeholder="کپشن کوتاه همراه هشتگ" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm" />
+          <AiGenerateButton
+            instruction="کپشن کوتاه، سناریوی متن روی ویدیو و هشتگ‌های مرتبط برای این ریلز بنویس."
+            kind="reel"
+            sourceNames={["title"]}
+            targetName="caption"
+          />
+        </label>
         <button className="rounded-xl bg-[#d6ad56] px-5 py-3 text-sm font-semibold text-[#151514] sm:col-span-2 sm:justify-self-end" type="submit">
           انتشار ریلز
         </button>

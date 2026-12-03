@@ -247,7 +247,7 @@ export async function deleteProduct(
 
   const dependencies = await db.execute(
     `SELECT name FROM sqlite_master
-     WHERE type = 'table' AND name IN ('cart_items', 'order_items')`,
+     WHERE type = 'table' AND name IN ('tenant_cart_items', 'tenant_order_items')`,
   );
   for (const row of dependencies.rows) {
     const dependency = await db.execute({

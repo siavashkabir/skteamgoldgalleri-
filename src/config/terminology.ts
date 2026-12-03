@@ -152,7 +152,13 @@ export function resolveTerminologyKind(
 export function getTerminology(
   businessType: string | null | undefined,
   category?: string | null,
+  overrides?: Partial<Terminology>,
 ): TerminologyFn {
-  const dictionary = TERMINOLOGY[resolveTerminologyKind(businessType, category)];
+  const dictionary = {
+    ...TERMINOLOGY[resolveTerminologyKind(businessType, category)],
+  };
+  for (const [key, value] of Object.entries(overrides ?? {})) {
+    if (value) dictionary[key as TerminologyKey] = value;
+  }
   return (key) => dictionary[key];
 }

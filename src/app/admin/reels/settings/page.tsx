@@ -5,7 +5,7 @@ import { saveReelSettings } from "../actions";
 
 export default async function ReelSettingsPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("reels")) notFound();
+  if (!context.enabledModules.includes("reels")) notFound();
   const result = await db.execute({
     sql: "SELECT * FROM reel_settings WHERE tenant_id = ?",
     args: [context.tenantId],

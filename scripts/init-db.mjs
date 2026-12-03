@@ -40,6 +40,8 @@ const schema = [
     kyc_data TEXT NOT NULL DEFAULT '{}',
     license_url TEXT,
     legal_agreed_at TEXT,
+    ai_config TEXT NOT NULL DEFAULT '{}',
+    enabled_currencies TEXT NOT NULL DEFAULT '["USD","EUR","AED","TRY","CNY"]',
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
@@ -125,6 +127,10 @@ const schema = [
     phone TEXT NOT NULL,
     service_id TEXT,
     booking_date TEXT NOT NULL,
+    booking_time TEXT,
+    notes TEXT,
+    source TEXT NOT NULL DEFAULT 'website',
+    conversation_id TEXT,
     status TEXT NOT NULL DEFAULT 'pending'
   )`,
   `CREATE TABLE IF NOT EXISTS reviews (

@@ -3,8 +3,8 @@
 import { db } from "@/lib/db";
 import { SUPER_ADMIN_EMAIL } from "@/lib/admin-context";
 import { getSupabaseAdminClient } from "@/lib/supabase";
-import { DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 import { getStoreBySlug } from "@/lib/storefront-data";
+import { getRequestStoreSlug } from "@/lib/request-store";
 
 export type RegistrationState = {
   error?: string;
@@ -20,7 +20,6 @@ export async function registerCustomer(
   const nationalId = normalizeDigits(readText(formData, "national_id"));
   const mobile = normalizeDigits(readText(formData, "mobile"));
   const email = readText(formData, "email").toLowerCase();
-  const tenantSlug = readText(formData, "tenant_slug");
   const passwordEntry = formData.get("password");
   const password = typeof passwordEntry === "string" ? passwordEntry : "";
   const address = readText(formData, "address");
@@ -43,9 +42,10 @@ export async function registerCustomer(
   if (!address || address.length > 1000) {
     return { error: "نشانی را وارد کنید (حداکثر ۱۰۰۰ نویسه)." };
   }
+  const tenantSlug = await getRequestStoreSlug();
   const tenant = tenantSlug ? await getStoreBySlug(tenantSlug) : null;
-  if (tenantSlug && !tenant) {
-    return { error: "فروشگاه انتخاب‌شده پیدا نشد." };
+  if (!tenant) {
+    return { error: "حساب مشتری فقط از دامنه اصلی سایت قابل ثبت‌نام است." };
   }
   const reservedOwner = await db.execute({
     sql: "SELECT 1 FROM tenants WHERE lower(trim(owner_email)) = ? LIMIT 1",
@@ -54,7 +54,7 @@ export async function registerCustomer(
   if (reservedOwner.rows.length || email === SUPER_ADMIN_EMAIL) {
     return { error: "این ایمیل برای دسترسی مدیریتی رزرو شده و نمی‌تواند حساب مشتری باشد." };
   }
-  const tenantId = tenant?.id ?? DEFAULT_TENANT_ID;
+  const tenantId = tenant.id;
 
   const supabaseAdmin = await getSupabaseAdminClient();
   const { data, error } = await supabaseAdmin.auth.admin.createUser({

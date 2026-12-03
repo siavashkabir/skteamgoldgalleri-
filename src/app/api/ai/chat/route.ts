@@ -3,6 +3,9 @@ import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { AiGatewayError, generateWithFallback, type ChatMessage } from "@/lib/ai-gateway";
 import { db } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/storefront-data";
+import { parseTenantAiConfig } from "@/lib/tenant-ai";
+import { buildTenantAiInstructions } from "@/lib/tenant-ai-prompts";
+import { createBookingRequest } from "@/lib/booking";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,7 +94,35 @@ export async function POST(request: Request) {
       );
     }
 
+    const aiConfig = await readTenantAiConfig(store.id);
+    const dailyCount = await db.execute({
+      sql: `SELECT COUNT(*) AS count
+            FROM ai_messages m
+            JOIN ai_conversations c ON c.id = m.conversation_id
+            WHERE m.tenant_id = ?
+              AND m.role = 'user'
+              AND m.created_at >= datetime('now', 'start of day')
+              AND ${owner.customerId ? "c.customer_id = ?" : "c.visitor_id = ?"}`,
+      args: [
+        store.id,
+        owner.customerId ?? visitorId,
+      ],
+    });
+    if (
+      Number(dailyCount.rows[0]?.count ?? 0) >= aiConfig.dailyMessageLimit
+    ) {
+      return Response.json(
+        {
+          error: `سقف روزانه ${aiConfig.dailyMessageLimit.toLocaleString("fa-IR")} پیام برای این مشتری تکمیل شده است. از ساعت ۰۰:۰۰ (UTC) دوباره می‌توانید گفتگو کنید.`,
+        },
+        { status: 429 },
+      );
+    }
+
     const historyRows = await readMessages(conversationId, 18);
+    const relevantHistory = shouldUseConversationHistory(message)
+      ? historyRows.slice(-8)
+      : [];
     await db.execute({
       sql: `INSERT INTO ai_messages
               (id, conversation_id, tenant_id, role, content)
@@ -111,23 +142,69 @@ export async function POST(request: Request) {
           `- ${String(row.name)}${row.price == null ? "" : `، قیمت ${Number(row.price).toLocaleString("fa-IR")} تومان`}${row.description ? `: ${String(row.description).slice(0, 180)}` : ""}`,
       )
       .join("\n");
-    const persona = await readTenantAiPersona(store.id);
     const modeInstruction =
-      persona.mode === "secretary"
+      aiConfig.mode === "secretary"
         ? "نقش تو منشی فروشگاه است؛ برای هماهنگی سفارش و درخواست تماس، اطلاعات لازم را مرتب و کوتاه بپرس."
-        : persona.mode === "general"
-          ? "نقش تو پاسخگویی عمومی است؛ فقط درباره موضوعات مجاز زیر پاسخ بده و موارد خارج دامنه را به‌صراحت خارج از دامنه اعلام کن."
-          : "نقش تو دستیار تخصصی این سایت است؛ پاسخ‌ها را بر پایه محصولات، خدمات و اطلاعات همان فروشگاه بده.";
-    const topicsInstruction = persona.allowedTopics
-      ? `موضوعات مجاز:\n${persona.allowedTopics}`
-      : "";
-    const customInstruction = persona.customPrompt
-      ? `دستورالعمل اختصاصی مالک فروشگاه:\n${persona.customPrompt}`
-      : "";
-    const system = `تو دستیار فروشگاه «${store.name}» هستی. ${modeInstruction} فقط پاسخ کوتاه، مؤدب و فارسی بده. اطلاعات ناموجود را حدس نزن و برای جزئیات تأمین‌نشده به مدیر فروشگاه ارجاع بده.\n${topicsInstruction}\n${customInstruction}\n${store.description ? `معرفی فروشگاه: ${store.description.slice(0, 1000)}\n` : ""}${catalog ? `فهرست نمونه محصولات:\n${catalog}` : "فهرست محصول در دسترس نیست."}`;
+        : aiConfig.mode === "general"
+          ? "نقش تو مشاور تخصصی کسب‌وکار است؛ درباره موضوعات مجاز پاسخ کامل و کاربردی بده و فقط در صورت نیاز به محصول ارجاع کن."
+          : "نقش تو دستیار تخصصی این سایت است؛ پاسخ‌ها را بر پایه دامنه و اطلاعات کسب‌وکار بده.";
+    const booking = await handleBookingConfirmation({
+      tenantId: store.id,
+      tenantSlug: store.slug,
+      conversationId,
+      message,
+      history: [...historyRows],
+      canBook:
+        aiConfig.allowAiBooking &&
+        (store.enabledModules.includes("booking") ||
+          store.enabledModules.includes("tourism")),
+      generate: generateWithFallback,
+    });
+    if (booking) {
+      const bookingMessage =
+        booking.message ?? "اطلاعات رزرو کامل نیست. لطفاً جزئیات را دوباره ارسال کنید.";
+      await db.execute({
+        sql: `INSERT INTO ai_messages
+                (id, conversation_id, tenant_id, role, content)
+              VALUES (?, ?, ?, 'assistant', ?)`,
+        args: [randomUUID(), conversationId ?? "", store.id, bookingMessage],
+      });
+      await db.execute({
+        sql: `UPDATE ai_conversations SET updated_at = datetime('now')
+              WHERE id = ? AND tenant_id = ?`,
+        args: [conversationId ?? "", store.id],
+      });
+      return Response.json({
+        conversationId,
+        message: {
+          id: randomUUID(),
+          role: "assistant",
+          content: bookingMessage,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
+    const catalogQuestion = asksAboutCatalog(message);
+    const catalogInstruction =
+      aiConfig.knowledge === "catalog"
+        ? "برای سؤال‌های غیرکاتالوگی فقط بگو محدودیت کاتالوگ فعال است."
+        : catalogQuestion
+          ? "کاربر درباره خرید، قیمت، موجودی یا محصول فروشگاه پرسیده است؛ برای این بخش از کاتالوگ استفاده کن."
+          : `این یک سؤال تخصصی یا عمومی درباره حوزه «${store.businessType || "کسب‌وکار"}» است. اصلاً به فهرست محصولات، موجود بودن در سایت یا مدیر فروشگاه ارجاع نده؛ مستقیماً پاسخ آموزشی و کاربردی بده. اگر موضوع یا اصطلاح تخصصی به‌روشنی نام برده شده، تعریف، مشخصات عمومی، کاربرد، مزیت‌ها، محدودیت‌ها، سنجش‌های لازم و نکات ایمنی مرتبط را توضیح بده. فقط اگر سؤال واقعاً مبهم یا وابسته به مشخصات فرد، سفارش، نسل یا مدل خاص است، ابتدا یک مقدمه کوتاه بده و بعد یک یا دو سؤال دقیق برای رفع ابهام بپرس.`;
+    const system = `${buildTenantAiInstructions(aiConfig, {
+      name: store.name,
+      description: store.description,
+      businessType: store.businessType,
+      addressText: store.addressText,
+    })}
+${modeInstruction}
+${catalogInstruction}
+این کانال چت عمومی مشتری است؛ مقاله، کپشن، ریلز، توضیح محصول یا محتوای مدیریتی تولید نکن. درخواست چنین چیزی را به بخش مدیریت فروشگاه ارجاع بده.
+اگر برای این کسب‌وکار امکان رزرو فعال است و کاربر درباره نوبت یا رزرو سؤال کرد: هیچ زمانی را تأییدشده یا خالی اعلام نکن؛ نام و شماره تماس، خدمت، تاریخ پیشنهادی و ساعت پیشنهادی را مرحله‌ای بپرس. پس از جمع‌آوری همه اطلاعات، خلاصه بده و فقط جمله «بله، ثبت شود» را از کاربر بخواه. فقط پس از تأیید صریح، سیستم درخواست را ثبت می‌کند. پیش از تأیید هرگز نگوی نوبت رزرو شد.
+${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات برای پاسخ به سؤال خرید:\n${catalog}` : "کاتالوگ قابل ارائه نیست؛ بدون حدس اعلام کن قیمت یا موجودی را باید با مدیر فروشگاه بررسی کرد.") : ""}`;
     const messages: ChatMessage[] = [
       { role: "system", content: system },
-      ...historyRows.map((item) => ({
+      ...relevantHistory.map((item) => ({
         role: item.role as "user" | "assistant",
         content: item.content,
       })),
@@ -164,6 +241,38 @@ export async function POST(request: Request) {
         createdAt: new Date().toISOString(),
       },
     });
+  } catch (error) {
+    return chatError(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    const store = await getStoreBySlug(
+      typeof body.tenant === "string" ? body.tenant : "",
+    );
+    if (!store || !store.enabledModules.includes("ai")) {
+      return Response.json(
+        { error: "دستیار فروشگاه در دسترس نیست." },
+        { status: 404 },
+      );
+    }
+    const owner = await readConversationOwner(store.id);
+    const visitorId = owner.customerId
+      ? null
+      : cleanVisitorId(body.visitorId);
+    const conversationId = cleanId(body.conversationId);
+    if ((!owner.customerId && !visitorId) || !conversationId) {
+      return Response.json({ error: "گفت‌وگوی معتبر نیست." }, { status: 400 });
+    }
+    const conversation = await findConversation(
+      store.id,
+      conversationId,
+      owner.customerId,
+      visitorId,
+    );
+    return Response.json({ success: Boolean(conversation) });
   } catch (error) {
     return chatError(error);
   }
@@ -230,33 +339,113 @@ function cleanId(value: unknown) {
     : null;
 }
 
-async function readTenantAiPersona(tenantId: string) {
+function shouldUseConversationHistory(message: string) {
+  const referencesPrevious =
+    /(?:^|\s)(قبلی|همان|درباره آن|راجع به آن|ادامه|بیشتر بگو|این (?:یادداشت|پاسخ)|همون)(?:\s|$)/u;
+  return referencesPrevious.test(message);
+}
+
+function asksAboutCatalog(message: string) {
+  return /قیمت|موجود|سایت دارید|در فروشگاه|خرید|سفارش|کد فنی محصول|محصول.*ندار|کدام.*قطعه|قطعه.*بخر/u.test(
+    message,
+  );
+}
+
+async function handleBookingConfirmation(input: {
+  tenantId: string;
+  tenantSlug: string;
+  conversationId: string;
+  message: string;
+  history: Array<{ role: string; content: string }>;
+  canBook: boolean;
+  generate: typeof generateWithFallback;
+}) {
+  if (
+    !input.canBook ||
+    !/(رزرو|نوبت)/u.test(
+      input.history.slice(-8).map((item) => item.content).join("\n") +
+        `\n${input.message}`,
+    ) ||
+    !/(بله[،،\s]+(?:ثبت|رزرو)|ثبت شود|تأیید می‌کنم|تایید میکنم|انجام شود|yes)/iu.test(
+      input.message,
+    )
+  ) {
+    return null;
+  }
+  const transcript = input.history
+    .slice(-10)
+    .map((item) => `${item.role}: ${item.content}`)
+    .join("\n");
+  const extraction = await input.generate(input.tenantId, [
+    {
+      role: "system",
+      content:
+        `امروز ${new Date().toISOString().slice(0, 10)} است. اطلاعات رزرو را فقط از گفتگو استخراج کن. خروجی JSON خالص و بدون Markdown با فیلدهای name، phone، service، date، time، confirmed بده. date باید YYYY-MM-DD و time باید HH:mm باشد. اگر داده‌ای قطعی نیست null بگذار. confirmed فقط وقتی کاربر صریحاً «ثبت شود» را تأیید کرده true است.`,
+    },
+    { role: "user", content: `${transcript}\nuser: ${input.message}` },
+  ], { temperature: 0, maxTokens: 250 });
+  let data: {
+    name?: unknown;
+    phone?: unknown;
+    service?: unknown;
+    date?: unknown;
+    time?: unknown;
+    confirmed?: unknown;
+  };
+  try {
+    const json = extraction.content.replace(/^```json\s*|\s*```$/g, "");
+    data = JSON.parse(json) as typeof data;
+  } catch {
+    return {
+      message:
+        "اطلاعات رزرو به‌طور کامل مشخص نشد. لطفاً نام، شماره تماس، خدمت، تاریخ پیشنهادی و ساعت را یک‌بار دیگر بنویسید؛ پس از آن با «بله، ثبت شود» تأیید کنید.",
+    };
+  }
+  if (
+    data.confirmed !== true ||
+    typeof data.name !== "string" ||
+    typeof data.phone !== "string" ||
+    typeof data.service !== "string" ||
+    typeof data.date !== "string"
+  ) {
+    return null;
+  }
+  const result = await createBookingRequest({
+    tenantId: input.tenantId,
+    tenantSlug: input.tenantSlug,
+    conversationId: input.conversationId,
+    name: data.name.trim(),
+    phone: data.phone.trim(),
+    service: data.service.trim(),
+    date: data.date,
+    time: typeof data.time === "string" ? data.time : undefined,
+    notes: "درخواست ثبت‌شده از چت هوش مصنوعی",
+    source: "ai_chat",
+  });
+  if ("error" in result) {
+    return { message: result.error };
+  }
+  return {
+    message: `درخواست رزرو شما با کد پیگیری ${result.id.slice(0, 8).toUpperCase()} ثبت شد. وضعیت فعلی «در انتظار تأیید» است؛ تاریخ و ساعت قطعی فقط پس از تماس یا تأیید مدیر محترم قطعی می‌شود.`,
+  };
+}
+
+async function readTenantAiConfig(tenantId: string) {
   try {
     const result = await db.execute({
-      sql: `SELECT ai_persona_mode, ai_allowed_topics, ai_custom_prompt
+      sql: `SELECT ai_config, ai_persona_mode, ai_allowed_topics, ai_custom_prompt
             FROM tenants WHERE id = ? LIMIT 1`,
       args: [tenantId],
     });
     const row = result.rows[0];
-    const mode =
-      row?.ai_persona_mode === "secretary" ||
-      row?.ai_persona_mode === "general"
-        ? row.ai_persona_mode
-        : "site";
-    return {
-      mode,
-      allowedTopics:
-        row?.ai_allowed_topics == null
-          ? ""
-          : String(row.ai_allowed_topics).slice(0, 2000),
-      customPrompt:
-        row?.ai_custom_prompt == null
-          ? ""
-          : String(row.ai_custom_prompt).slice(0, 5000),
-    };
+    return parseTenantAiConfig(row?.ai_config, {
+      mode: row?.ai_persona_mode,
+      allowedTopics: row?.ai_allowed_topics,
+      customPrompt: row?.ai_custom_prompt,
+    });
   } catch (error) {
     console.warn("AI persona settings unavailable; using site-specific defaults.", error);
-    return { mode: "site" as const, allowedTopics: "", customPrompt: "" };
+    return parseTenantAiConfig({});
   }
 }
 

@@ -79,7 +79,7 @@ export default function ReelsPlayer({
 
   return (
     <section className="mx-auto max-w-md px-4 py-8">
-      <div className="relative aspect-[9/16] overflow-hidden rounded-[2rem] border border-white/10 bg-black shadow-2xl">
+      <div className="relative aspect-[9/16] overflow-hidden rounded-[2rem] border border-[var(--color-border)]/10 bg-black shadow-2xl">
         {phase === "preroll" ? (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80">
             <div className="reel-brand-preroll text-center">
@@ -142,9 +142,9 @@ export default function ReelsPlayer({
             <p className="text-sm font-semibold text-white">{reel.title}</p>
             {reel.caption ? <p className="mt-1 text-xs leading-5 text-white/70">{reel.caption}</p> : null}
             <div className="mt-3 flex items-center gap-2 text-white">
-              <button aria-label="پخش یا توقف" className="rounded-full bg-white/15 px-3 py-2" onClick={() => void togglePlay()} type="button">{playing ? "Ⅱ" : "▶"}</button>
-              <button className="rounded-full bg-white/10 px-3 py-2 text-xs" onClick={() => skip(-5)} type="button">−۵</button>
-              <button className="rounded-full bg-white/10 px-3 py-2 text-xs" onClick={() => skip(5)} type="button">+۵</button>
+              <button aria-label="پخش یا توقف" className="rounded-full bg-[var(--color-surface)]/15 px-3 py-2" onClick={() => void togglePlay()} type="button">{playing ? "Ⅱ" : "▶"}</button>
+              <button className="rounded-full bg-[var(--color-surface)]/10 px-3 py-2 text-xs" onClick={() => skip(-5)} type="button">−۵</button>
+              <button className="rounded-full bg-[var(--color-surface)]/10 px-3 py-2 text-xs" onClick={() => skip(5)} type="button">+۵</button>
               <select aria-label="سرعت پخش" className="rounded-full bg-black/60 px-2 py-2 text-xs" onChange={(event) => setSpeed(Number(event.target.value))} value={speed}>
                 <option value={0.75}>0.75×</option>
                 <option value={1}>1×</option>
@@ -152,10 +152,10 @@ export default function ReelsPlayer({
                 <option value={1.5}>1.5×</option>
                 <option value={2}>2×</option>
               </select>
-              <button aria-label="قطع صدا" className="rounded-full bg-white/10 px-3 py-2" onClick={() => setMuted((value) => !value)} type="button">{muted ? "🔇" : "🔊"}</button>
-              <button aria-label="تمام‌صفحه" className="mr-auto rounded-full bg-white/10 px-3 py-2" onClick={() => void fullscreen()} type="button">⛶</button>
+              <button aria-label="قطع صدا" className="rounded-full bg-[var(--color-surface)]/10 px-3 py-2" onClick={() => setMuted((value) => !value)} type="button">{muted ? "🔇" : "🔊"}</button>
+              <button aria-label="تمام‌صفحه" className="mr-auto rounded-full bg-[var(--color-surface)]/10 px-3 py-2" onClick={() => void fullscreen()} type="button">⛶</button>
               {settings.allowDownload ? (
-                <a aria-label="دانلود ویدیو" className="rounded-full bg-white/10 px-3 py-2" download href={reel.videoUrl}>↓</a>
+                <a aria-label="دانلود ویدیو" className="rounded-full bg-[var(--color-surface)]/10 px-3 py-2" download href={reel.videoUrl}>↓</a>
               ) : null}
             </div>
           </div>
@@ -167,7 +167,7 @@ export default function ReelsPlayer({
           {reels.map((item, index) => (
             <button
               aria-label={item.title}
-              className={`h-2 rounded-full transition ${index === active ? "w-8 bg-[var(--color-primary)]" : "w-2 bg-white/20"}`}
+              className={`h-2 rounded-full transition ${index === active ? "w-8 bg-[var(--color-primary)]" : "w-2 bg-[var(--color-surface)]/20"}`}
               key={item.id}
               onClick={() => {
                 setActive(index);

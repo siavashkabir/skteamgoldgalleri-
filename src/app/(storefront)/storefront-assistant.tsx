@@ -103,39 +103,81 @@ export default function StorefrontAssistant({
     }
   }
 
+  async function resetConversation() {
+    if (pending) return;
+    setError("");
+    try {
+      if (conversationRef.current) {
+        const response = await fetch("/api/ai/chat", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tenant: tenantId,
+            visitorId: visitorRef.current,
+            conversationId: conversationRef.current,
+          }),
+        });
+        if (!response.ok) {
+          const data = (await response.json()) as { error?: string };
+          throw new Error(data.error || "پاک‌کردن گفت‌وگو ناموفق بود.");
+        }
+      }
+      conversationRef.current = null;
+      localStorage.removeItem(`store-ai-conversation:${tenantId}`);
+      setMessages([]);
+      setValue("");
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "پاک‌کردن گفت‌وگو ناموفق بود.",
+      );
+    }
+  }
+
   return (
     <div className="fixed bottom-5 left-5 z-50 flex flex-col items-start gap-3">
       {open ? (
         <section
           aria-label="دستیار فروشگاه"
-          className="flex h-[min(32rem,75vh)] w-[min(23rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#151514] text-[#f5f2e9] shadow-2xl"
+          className="flex h-[min(32rem,75vh)] w-[min(23rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text)] shadow-2xl"
         >
-          <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <header className="flex items-center justify-between border-b border-[var(--color-border)]/10 px-4 py-3">
             <div>
               <p className="text-sm font-semibold">دستیار {storeName}</p>
-              <p className="text-xs text-white/50">پاسخ سریع درباره فروشگاه</p>
+              <p className="text-xs text-[var(--color-muted)]">پاسخ سریع درباره فروشگاه</p>
             </div>
-            <button
-              aria-label="بستن دستیار"
-              className="rounded-lg px-2 py-1 text-xl text-white/60 hover:bg-white/5"
-              onClick={() => setOpen(false)}
-              type="button"
-            >
-              ×
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                className="rounded-lg px-2 py-1 text-[11px] text-[var(--color-muted)] hover:bg-[var(--color-surface)]/5"
+                disabled={pending || !messages.length}
+                onClick={() => void resetConversation()}
+                type="button"
+              >
+                گفت‌وگوی جدید
+              </button>
+              <button
+                aria-label="بستن دستیار"
+                className="rounded-lg px-2 py-1 text-xl text-[var(--color-muted)] hover:bg-[var(--color-surface)]/5"
+                onClick={() => setOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
           </header>
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
             {!messages.length ? (
-              <p className="rounded-xl bg-white/5 p-3 leading-6 text-white/65">
-                سلام! می‌توانید درباره محصولات و خدمات فروشگاه سؤال بپرسید.
+              <p className="rounded-xl bg-[var(--color-surface)] p-3 leading-6 text-[var(--color-muted)]">
+                سلام! درباره تخصص، محصولات، خدمات و موضوعات مرتبط با این کسب‌وکار سؤال بپرسید.
               </p>
             ) : null}
             {messages.map((item) => (
               <p
                 className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 leading-6 ${
                   item.role === "user"
-                    ? "mr-auto bg-[#d6ad56] text-[#20190c]"
-                    : "ml-auto bg-white/[0.07]"
+                    ? "mr-auto bg-[var(--color-primary)] text-[var(--color-bg)]"
+                    : "ml-auto bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)]"
                 }`}
                 key={item.id}
               >
@@ -143,7 +185,7 @@ export default function StorefrontAssistant({
               </p>
             ))}
             {pending ? (
-              <p className="ml-auto rounded-2xl bg-white/[0.07] px-3 py-2 text-white/50">
+              <p className="ml-auto rounded-2xl bg-[var(--color-surface)] px-3 py-2 text-[var(--color-muted)]">
                 در حال نوشتن…
               </p>
             ) : null}
@@ -154,10 +196,10 @@ export default function StorefrontAssistant({
               {error}
             </p>
           ) : null}
-          <div className="flex gap-2 border-t border-white/10 p-3">
+          <div className="flex gap-2 border-t border-[var(--color-border)]/10 p-3">
             <input
               aria-label="پیام شما"
-              className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[#d6ad56]/50"
+              className="min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg)_70%,transparent)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]/50"
               disabled={pending}
               onChange={(event) => setValue(event.target.value)}
               onKeyDown={(event) => {
@@ -167,7 +209,7 @@ export default function StorefrontAssistant({
               value={value}
             />
             <button
-              className="rounded-xl bg-[#d6ad56] px-3 py-2 text-sm font-semibold text-[#20190c] disabled:opacity-50"
+              className="rounded-xl bg-[var(--color-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-bg)] disabled:opacity-50"
               disabled={pending || !value.trim()}
               onClick={() => void send()}
               type="button"
@@ -179,7 +221,7 @@ export default function StorefrontAssistant({
       ) : null}
       <button
         aria-expanded={open}
-        className="flex h-14 w-14 items-center justify-center rounded-full border border-[#e2c16d]/40 bg-[#d6ad56] text-2xl text-[#20190c] shadow-xl transition hover:scale-105"
+        className="flex h-14 w-14 items-center justify-center rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-primary)] text-2xl text-[var(--color-bg)] shadow-xl transition hover:scale-105"
         onClick={() => setOpen((current) => !current)}
         type="button"
       >

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getZarinpalBaseUrl } from "@/lib/zarinpal";
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL("/checkout", request.url));
     }
     const order = await db.execute({
-      sql: "SELECT tenant_id, total FROM orders WHERE id=?",
+      sql: "SELECT tenant_id, total FROM tenant_orders WHERE id=?",
       args: [orderId],
     });
     const row = order.rows[0];
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
     if (!merchantId) return NextResponse.redirect(new URL("/checkout", request.url));
     
     try {
-      const response = await fetch("https://sandbox.zarinpal.com/pg/v4/payment/verify.json", {
+      const response = await fetch(`${getZarinpalBaseUrl()}/pg/v4/payment/verify.json`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -38,8 +39,8 @@ export async function GET(request: NextRequest) {
       const result = (await response.json()) as { data?: { code?: number } };
       if (result.data?.code === 100 || result.data?.code === 101) {
         await db.execute({
-          sql: "UPDATE orders SET status='paid', payment_ref=? WHERE id=?",
-          args: [authority, orderId],
+          sql: "UPDATE tenant_orders SET status='paid' WHERE id=? AND tenant_id=?",
+          args: [orderId, row.tenant_id],
         });
       }
     } catch (paymentError) {

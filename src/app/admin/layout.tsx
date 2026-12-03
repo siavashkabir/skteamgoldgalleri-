@@ -10,6 +10,7 @@ import OnboardingForm from "./onboarding-form";
 import type { TenantModule } from "@/lib/tenant-modules";
 import { TerminologyProvider } from "@/config/terminology-context";
 import { getAdminMenuPreset } from "@/lib/tenant-features";
+import { canUseTenantModule } from "@/lib/tenant-modules";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,6 @@ const getNavigation = (businessType: string) => [
   { href: "/admin/customers", label: getAdminMenuPreset(businessType).customers, icon: "♙", module: "ecommerce" },
   { href: "/admin/messages", label: "پیام‌های مشتریان", icon: "◌", module: "ai" },
   { href: "/admin/custom-orders", label: "سفارش اختصاصی", icon: "✧", module: "gallery" },
-  { href: "/admin/ai-settings", label: "هوش مصنوعی", icon: "✦", module: "ai" },
   { href: "/admin/settings", label: "تنظیمات فروشگاه", icon: "⚙" },
   { href: "/admin/coupons", label: "کدهای تخفیف", icon: "٪", module: "coupons" },
   { href: "/admin/analytics", label: "آمار و فروش", icon: "▥", module: "analytics" },
@@ -98,9 +98,7 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="منوی مدیریت فروشگاه" className="flex gap-2 overflow-x-auto lg:block lg:space-y-1">
           {navigation.filter((item) =>
             !item.module ||
-            context.role === "super_admin" ||
-            enabledModules.includes(item.module) ||
-            (item.href === "/admin/bookings" && enabledModules.includes("tourism")) ||
+            canUseTenantModule("tenant_admin", enabledModules, item.module) ||
             (item.href === "/admin/customers" &&
               (enabledModules.includes("booking") || enabledModules.includes("tourism"))),
           ).map((item) => (

@@ -240,10 +240,7 @@ export async function requireTenantModule(
   module: TenantModule,
 ): Promise<TenantAdminContext> {
   const context = await getTenantAdminContext();
-  if (
-    context.role !== "super_admin" &&
-    !hasTenantModule(context.enabledModules, module)
-  ) {
+  if (!hasTenantModule(context.enabledModules, module)) {
     notFound();
   }
   return context;

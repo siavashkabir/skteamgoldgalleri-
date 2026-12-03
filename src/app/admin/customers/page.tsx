@@ -15,7 +15,6 @@ type Customer = {
 export default async function CustomersPage() {
   const context = await getTenantAdminContext();
   if (
-    context.role !== "super_admin" &&
     !context.enabledModules.some(
       (module) =>
         module === "ecommerce" || module === "booking" || module === "tourism",
@@ -29,7 +28,7 @@ export default async function CustomersPage() {
                  COUNT(DISTINCT o.id) AS order_count,
                  MAX(o.created_at) AS last_order_at
           FROM profiles p
-          LEFT JOIN orders o
+          LEFT JOIN tenant_orders o
             ON o.customer_id = p.id AND o.tenant_id = p.tenant_id
           WHERE p.tenant_id = ? AND p.role = 'customer'
           GROUP BY p.id, p.full_name, p.email, p.mobile

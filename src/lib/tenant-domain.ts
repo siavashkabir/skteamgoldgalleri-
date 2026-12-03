@@ -21,3 +21,18 @@ export function isValidTenantDomain(value: string): boolean {
     )
   );
 }
+
+export function getTenantSiteUrl({
+  domain,
+}: {
+  id: string;
+  domain: string | null;
+  defaultTenantId: string;
+  defaultStoreSlug: string;
+}): string {
+  const host = domain ? normalizeTenantHost(domain) : "";
+  if (host && isValidTenantDomain(host)) {
+    return `https://${host}`;
+  }
+  return "";
+}

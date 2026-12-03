@@ -13,6 +13,7 @@ import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
+import { resolveTenantDomain } from "@/lib/tenant-domain-resolver";
 
 type StorefrontDatabase = Awaited<ReturnType<typeof getDbClient>>;
 
@@ -93,7 +94,8 @@ export async function getStoreBySlug(
                t.hero_subtitle, t.phone_numbers, t.address_text,
                t.location_url, t.social_links, t.toman_rate,
                t.theme_settings, t.status, t.expiry_date, t.template_id,
-               t.business_type, t.enabled_modules
+               t.business_type, t.enabled_modules, t.show_header_widget,
+               t.show_chart, t.chart_type, t.chart_color, t.enabled_currencies
         FROM tenants t
         WHERE lower(t.id) = ? LIMIT 1`,
         args: [lookupSlug],
@@ -103,7 +105,8 @@ export async function getStoreBySlug(
                instagram_url, telegram_url, whatsapp_url, logo_url, hero_title,
                hero_subtitle, phone_numbers, address_text, location_url,
                social_links, toman_rate, theme_settings, status, expiry_date,
-               template_id, business_type, enabled_modules
+               template_id, business_type, enabled_modules, show_header_widget,
+               show_chart, chart_type, chart_color, enabled_currencies
         FROM tenants
         WHERE lower(id) = ? LIMIT 1`,
         args: [lookupSlug],
@@ -151,6 +154,21 @@ export async function getStoreBySlug(
       businessType,
       parseTenantModules(row.enabled_modules),
     ),
+    show_header_widget:
+      row.show_header_widget == null ? true : Number(row.show_header_widget) === 1,
+    show_chart:
+      row.show_chart == null ? true : Number(row.show_chart) === 1,
+    chart_type: row.chart_type === "bar" ? "bar" : "line",
+    chart_color:
+      row.chart_color == null ? null : String(row.chart_color),
+    enabled_currencies:
+      row.enabled_currencies == null
+        ? JSON.stringify(
+            businessType === "auto_parts"
+              ? ["USD", "EUR", "AED", "TRY", "CNY"]
+              : ["USD", "EUR", "AED", "TRY", "CNY"],
+          )
+        : String(row.enabled_currencies),
   };
   } catch (error) {
     console.error(`Could not load storefront "${slug}":`, error);
@@ -164,30 +182,9 @@ export async function getStoreBySlug(
 export async function getStoreSlugByDomain(host: string): Promise<string | null> {
   try {
     const normalizedHost = normalizeTenantHost(host);
-    if (!isValidTenantDomain(normalizedHost)) {
-      return null;
-    }
-
-    const db = await getStorefrontDatabase();
-    if (!db) {
-      return null;
-    }
-
-    const result = await db.execute(
-      "SELECT id, domain FROM tenants WHERE domain IS NOT NULL",
-    );
-    const matchingIds = result.rows
-      .filter((row) => {
-        const rawDomain = typeof row.domain === "string" ? row.domain : "";
-        const storedHost = normalizeTenantHost(rawDomain);
-        return storedHost === normalizedHost;
-      })
-      .map((row) => String(row.id));
-    if (matchingIds.length !== 1) return null;
-    const tenantId = matchingIds[0];
-    return tenantId.toLowerCase() === DEFAULT_TENANT_ID
-      ? DEFAULT_STORE_SLUG
-      : tenantId;
+    return isValidTenantDomain(normalizedHost)
+      ? await resolveTenantDomain(normalizedHost)
+      : null;
   } catch (error) {
     console.error("Could not resolve custom storefront domain:", error);
     return null;
@@ -250,6 +247,7 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
       : "NULL";
   const productResult = await db.execute({
     sql: `SELECT p.id, p.${nameColumn} AS product_name, p.price, p.weight,
+                 ${columns.has("labor_percentage") ? "p.labor_percentage" : "NULL"} AS labor_percentage,
                  ${descriptionColumn} AS description,
                  ${imageColumn} AS image_url,
                  ${categoryIdColumn} AS category_id,
@@ -283,6 +281,7 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
       name: String(row.product_name ?? ""),
       price: parseNullableNumber(row.price),
       weight: parseNullableNumber(row.weight),
+      laborPercentage: parseNullableNumber(row.labor_percentage),
       description: row.description === null ? "" : String(row.description),
       imageUrl: row.image_url === null ? null : String(row.image_url),
       categoryId: row.category_id === null ? null : String(row.category_id),
@@ -354,6 +353,7 @@ export async function getVisibleProduct(
       : "NULL";
   const result = await db.execute({
     sql: `SELECT p.id, p.${nameColumn} AS product_name, p.price, p.weight,
+                 ${columns.has("labor_percentage") ? "p.labor_percentage" : "NULL"} AS labor_percentage,
                  ${descriptionColumn} AS description,
                  ${imageColumn} AS image_url,
                  ${categoryIdColumn} AS category_id,
@@ -381,6 +381,7 @@ export async function getVisibleProduct(
         name: String(row.product_name ?? ""),
         price: parseNullableNumber(row.price),
         weight: parseNullableNumber(row.weight),
+        laborPercentage: parseNullableNumber(row.labor_percentage),
         description: row.description === null ? "" : String(row.description),
         imageUrl: row.image_url === null ? null : String(row.image_url),
         categoryId: row.category_id === null ? null : String(row.category_id),

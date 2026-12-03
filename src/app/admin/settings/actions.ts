@@ -19,6 +19,8 @@ export async function saveStoreSettings(
     .filter(Boolean);
   const addressText = readText(formData, "address_text");
   const locationUrl = readText(formData, "location_url");
+  const enabledCurrencies = formData.getAll("enabled_currency");
+  const showHeaderWidget = formData.get("show_header_widget") ? 1 : 0;
   const zarinpalMerchantId = readText(formData, "zarinpal_merchant_id");
   const zarinpalEnabled = formData.get("zarinpal_enabled") ? 1 : 0;
   const smsApiKey = readText(formData, "sms_api_key");
@@ -36,12 +38,21 @@ export async function saveStoreSettings(
         .map(([city, amount]) => [city, Number(amount) || 0]),
     ),
   });
-
   if (locationUrl && !isHttpUrl(locationUrl)) {
     return { error: "نشانی موقعیت مکانی باید با http یا https شروع شود." };
   }
   if (addressText.length > 1000 || phoneNumbers.length > 10) {
     return { error: "نشانی یا تعداد شماره‌های تماس معتبر نیست." };
+  }
+  if (
+    !enabledCurrencies.length ||
+    !enabledCurrencies.every(
+      (value) =>
+        typeof value === "string" &&
+        ["USD", "EUR", "AED", "TRY", "CNY", "XAU", "18K", "BUBBLE"].includes(value),
+    )
+  ) {
+    return { error: "حداقل یک واحد قیمت معتبر انتخاب کنید." };
   }
   if (phoneNumbers.some((phone) => phone.length > 40)) {
     return { error: "شماره تماس معتبر نیست." };
@@ -60,7 +71,8 @@ export async function saveStoreSettings(
   await db.execute({
     sql: `UPDATE tenants
           SET instagram_url = ?, telegram_url = ?, whatsapp_url = ?,
-              phone_numbers = ?, address_text = ?, location_url = ?, social_links = ?
+              phone_numbers = ?, address_text = ?, location_url = ?, social_links = ?,
+              enabled_currencies = ?, show_header_widget = ?
           WHERE id = ?`,
     args: [
       instagramUrl || null,
@@ -74,6 +86,8 @@ export async function saveStoreSettings(
         telegram: telegramUrl,
         whatsapp: whatsappUrl,
       }),
+      JSON.stringify(enabledCurrencies),
+      showHeaderWidget,
       tenantId,
     ],
   });
@@ -105,6 +119,7 @@ export async function saveStoreSettings(
 
   revalidatePath("/admin");
   revalidatePath("/admin/settings");
+  revalidatePath("/", "layout");
   return { success: "تنظیمات فروشگاه ذخیره شد." };
 }
 

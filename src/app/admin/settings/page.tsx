@@ -16,7 +16,8 @@ async function Settings() {
   const { tenantId } = await getTenantAdminContext();
   const result = await db.execute({
     sql: `SELECT instagram_url, telegram_url, whatsapp_url, phone_numbers,
-                 address_text, location_url
+                 address_text, location_url, enabled_currencies,
+                 show_header_widget, enabled_modules
           FROM tenants WHERE id = ?`,
     args: [tenantId],
   });
@@ -33,6 +34,9 @@ async function Settings() {
   }
 
   const settings: StoreSettings = {
+    enabledCurrencies: parseCurrencies(row.enabled_currencies),
+    showHeaderWidget: Number(row.show_header_widget ?? 1) === 1,
+    hasGold: String(row.enabled_modules).includes("gold_prices"),
     instagramUrl: row.instagram_url === null ? "" : String(row.instagram_url),
     telegramUrl: row.telegram_url === null ? "" : String(row.telegram_url),
     whatsappUrl: row.whatsapp_url === null ? "" : String(row.whatsapp_url),
@@ -67,4 +71,15 @@ function parsePhoneNumbers(value: unknown): string[] {
     throw new Error("شماره‌های تماس ذخیره‌شده معتبر نیستند.");
   }
   return parsed;
+}
+
+function parseCurrencies(value: unknown): string[] {
+  try {
+    const parsed = JSON.parse(typeof value === "string" ? value : "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+      return [];
+  }
 }

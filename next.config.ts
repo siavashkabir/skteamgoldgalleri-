@@ -27,14 +27,6 @@ const nextConfig: NextConfig = {
       ...(codespacesOrigin ? { allowedOrigins: [codespacesOrigin] } : {}),
     },
   },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;

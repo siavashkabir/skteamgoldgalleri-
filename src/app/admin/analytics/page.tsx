@@ -5,11 +5,11 @@ import AnalyticsChart from "./analytics-chart";
 
 export default async function AnalyticsPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("analytics")) notFound();
+  if (!context.enabledModules.includes("analytics")) notFound();
   const [orders, views, top] = await Promise.all([
-    db.execute({ sql:"SELECT total, created_at FROM orders WHERE tenant_id=? ORDER BY created_at DESC", args:[context.tenantId] }),
+    db.execute({ sql:"SELECT total, created_at FROM tenant_orders WHERE tenant_id=? ORDER BY created_at DESC", args:[context.tenantId] }),
     db.execute({ sql:"SELECT count(*) AS count FROM page_views WHERE tenant_id=?", args:[context.tenantId] }).catch(() => ({rows:[{count:0}]})),
-    db.execute({ sql:"SELECT oi.product_id, SUM(oi.quantity) AS qty FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.tenant_id=? GROUP BY oi.product_id ORDER BY qty DESC LIMIT 5", args:[context.tenantId] }),
+    db.execute({ sql:"SELECT oi.product_id, SUM(oi.quantity) AS qty FROM tenant_order_items oi JOIN tenant_orders o ON o.id=oi.order_id WHERE o.tenant_id=? GROUP BY oi.product_id ORDER BY qty DESC LIMIT 5", args:[context.tenantId] }),
   ]);
   const total = orders.rows.reduce((sum,row)=>sum+Number(row.total||0),0);
   const chart = orders.rows.slice(0,30).reverse().map((row,index)=>({date:String(row.created_at??"").slice(5,10)||String(index+1),amount:Number(row.total||0)}));

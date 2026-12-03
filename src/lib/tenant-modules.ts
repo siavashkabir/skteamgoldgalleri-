@@ -53,6 +53,28 @@ export function hasTenantModule(
   return modules.includes(module);
 }
 
+export function canUseTenantModule(
+  role: "tenant_admin" | "super_admin",
+  modules: readonly TenantModule[],
+  module: TenantModule,
+): boolean {
+  if (role === "super_admin") return true;
+  if (module === "booking" && modules.includes("tourism")) return true;
+  return hasTenantModule(modules, module);
+}
+
+export function enabledMasterTabs(
+  modules: readonly TenantModule[],
+): Array<"basic" | "branding" | "modules" | "ai" | "identity"> {
+  return [
+    "basic",
+    "branding",
+    "modules",
+    ...(hasTenantModule(modules, "ai") ? (["ai"] as const) : []),
+    "identity",
+  ];
+}
+
 export const TENANT_MODULE_LABELS: Record<TenantModule, string> = {
   ecommerce: "فروشگاه و سبد خرید",
   booking: "رزرو و نوبت‌دهی آنلاین",

@@ -4,13 +4,54 @@ export function getMapNavigation(locationUrl: string | null, address: string | n
   if (!destination) return null;
 
   const encoded = encodeURIComponent(destination);
+  const [latitude, longitude] = coordinates?.split(",") ?? [];
   return {
     waze: coordinates
       ? `https://waze.com/ul?ll=${encoded}&navigate=yes`
       : `https://waze.com/ul?q=${encoded}&navigate=yes`,
-    neshan: `https://neshan.org/maps?destination=${encoded}`,
-    balad: `https://balad.ir/?destination=${encoded}`,
+    neshan: coordinates
+      ? `https://nshn.ir/?lat=${encodeURIComponent(latitude)}&lng=${encodeURIComponent(longitude)}`
+      : `https://neshan.org/maps?destination=${encoded}`,
+    balad: coordinates
+      ? `https://balad.ir/location?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&zoom=17`
+      : `https://balad.ir/?destination=${encoded}`,
+    coordinates,
   };
+}
+
+export async function resolveMapNavigation(
+  locationUrl: string | null,
+  address: string | null,
+) {
+  const direct = getMapNavigation(locationUrl, address);
+  if (!locationUrl || direct?.coordinates) return direct;
+
+  try {
+    const url = new URL(locationUrl);
+    if (
+      url.protocol !== "https:" ||
+      !["maps.app.goo.gl", "goo.gl", "maps.google.com"].includes(url.hostname)
+    ) {
+      return direct;
+    }
+    const response = await fetch(url, {
+      cache: "force-cache",
+      redirect: "manual",
+      signal: AbortSignal.timeout(4000),
+    });
+    const location = response.headers.get("location");
+    if (!location) return direct;
+    const resolvedUrl = new URL(location, url);
+    if (
+      resolvedUrl.protocol !== "https:" ||
+      !["www.google.com", "maps.google.com"].includes(resolvedUrl.hostname)
+    ) {
+      return direct;
+    }
+    return getMapNavigation(resolvedUrl.toString(), address) ?? direct;
+  } catch {
+    return direct;
+  }
 }
 
 function extractCoordinates(value: string | null): string | null {

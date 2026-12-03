@@ -8,6 +8,7 @@ import {
 } from "node:crypto";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { db } from "@/lib/db";
+import { APINEX_AUTO_MODEL } from "@/lib/tenant-ai";
 
 export const AI_PROVIDER_IDS = ["groq", "mistral", "openrouter", "custom"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
@@ -24,6 +25,27 @@ export type AiProviderConfig = {
   priority: number;
   enabled: boolean;
 };
+
+export type PlatformAiProviderSummary = {
+  id: AiProviderId;
+  label: string;
+  baseUrl: string;
+  model: string;
+  priority: number;
+  enabled: boolean;
+  hasKey: boolean;
+};
+
+const PLATFORM_AI_SETTINGS_PREFIX = "platform_ai_provider_";
+
+const APINEX_FALLBACK_MODELS = [
+  "free/gpt-6-luna",
+  "free/deepseek-v4-flash-0731",
+  "free/deepseek-v4.1-flash",
+  "free/kimi-k3",
+  "free/gemini-4-hydrogen",
+  "free/glm-5.3-flash",
+] as const;
 
 export const PROVIDER_DEFAULTS: Record<
   AiProviderId,
@@ -121,15 +143,18 @@ export async function saveTenantProvider(
 export async function resolveTenantProviders(
   tenantId: string,
 ): Promise<AiProviderConfig[]> {
-  const result = await db.execute({
+  const [result, platformProviders] = await Promise.all([
+    db.execute({
     sql: `SELECT provider, api_key_encrypted, base_url, model, priority
           FROM ai_providers
           WHERE tenant_id = ? AND enabled = 1
             AND api_key_encrypted IS NOT NULL
           ORDER BY priority, provider`,
     args: [tenantId],
-  });
-  return Promise.all(
+    }),
+    loadPlatformProviders(),
+  ]);
+  const tenantProviders = await Promise.all(
     result.rows.map(async (row) => ({
       id: String(row.provider) as AiProviderId,
       apiKey: await decryptSecret(String(row.api_key_encrypted)),
@@ -139,6 +164,97 @@ export async function resolveTenantProviders(
       enabled: true,
     })),
   );
+  const resolved = new Map(
+    platformProviders.filter((provider) => provider.enabled).map((provider) => [
+      provider.id,
+      provider,
+    ]),
+  );
+  for (const provider of tenantProviders) {
+    resolved.set(provider.id, provider);
+  }
+  return [...resolved.values()].sort(
+    (left, right) =>
+      left.priority - right.priority || left.id.localeCompare(right.id),
+  );
+}
+
+export async function getPlatformAiProvider(
+  providerId: AiProviderId,
+): Promise<PlatformAiProviderSummary> {
+  const provider = await loadPlatformProvider(providerId);
+  return {
+    id: providerId,
+    label: PROVIDER_DEFAULTS[providerId].label,
+    baseUrl: provider?.baseUrl ?? PROVIDER_DEFAULTS[providerId].baseUrl,
+    model: provider?.model ?? PROVIDER_DEFAULTS[providerId].model,
+    priority: provider?.priority ?? AI_PROVIDER_IDS.indexOf(providerId),
+    enabled: provider?.enabled ?? false,
+    hasKey: Boolean(provider?.apiKey),
+  };
+}
+
+export async function savePlatformAiProvider(input: {
+  provider: AiProviderId;
+  apiKey?: string;
+  baseUrl: string;
+  model: string;
+  priority: number;
+  enabled: boolean;
+}) {
+  const existing = await loadPlatformProvider(input.provider);
+  const apiKey = input.apiKey?.trim() || existing?.apiKey;
+  if (input.enabled && !apiKey) {
+    throw new AiGatewayError(
+      "NOT_CONFIGURED",
+      "برای فعال‌سازی APInex ابتدا کلید API را وارد کنید.",
+    );
+  }
+  const provider = {
+    id: input.provider,
+    apiKey: apiKey ?? "",
+    baseUrl: input.baseUrl,
+    model: input.model,
+    priority: input.priority,
+    enabled: input.enabled,
+  } satisfies AiProviderConfig;
+  await db.execute({
+    sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    args: [
+      `${PLATFORM_AI_SETTINGS_PREFIX}${input.provider}`,
+      await encryptSecret(JSON.stringify(provider)),
+    ],
+  });
+}
+
+export async function getPlatformProviderForPing(
+  providerId: AiProviderId,
+  candidate: {
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  } = {},
+) {
+  const stored = await loadPlatformProvider(providerId);
+  const apiKey = candidate.apiKey?.trim() || stored?.apiKey;
+  if (!apiKey) {
+    throw new AiGatewayError("NOT_CONFIGURED", "ابتدا کلید API را تنظیم کنید.");
+  }
+  return {
+    id: providerId,
+    apiKey,
+    baseUrl:
+      candidate.baseUrl?.trim() ||
+      stored?.baseUrl ||
+      PROVIDER_DEFAULTS[providerId].baseUrl,
+    model:
+      candidate.model?.trim() ||
+      stored?.model ||
+      PROVIDER_DEFAULTS[providerId].model,
+    priority: stored?.priority ?? AI_PROVIDER_IDS.indexOf(providerId),
+    enabled: stored?.enabled ?? true,
+  } satisfies AiProviderConfig;
 }
 
 export async function generateWithFallback(
@@ -157,8 +273,12 @@ export async function generateWithFallback(
   const errors: string[] = [];
   for (const provider of providers) {
     try {
-      const content = await callProvider(provider, messages, options);
-      return { content, provider: provider.id, model: provider.model };
+      const result = await callProviderWithModelFallback(
+        provider,
+        messages,
+        options,
+      );
+      return { content: result.content, provider: provider.id, model: result.model };
     } catch (error) {
       errors.push(
         `${provider.id}: ${error instanceof Error ? error.message : "خطای نامشخص"}`,
@@ -173,13 +293,25 @@ export async function generateWithFallback(
 }
 
 export async function pingProvider(config: AiProviderConfig) {
+  if (isApinexProvider(config)) {
+    await validateApinexAccess(config);
+  }
   const startedAt = Date.now();
-  const content = await callProvider(
+  const result = await callProviderWithModelFallback(
     config,
     [{ role: "user", content: "Reply only with OK." }],
     { maxTokens: 8, timeoutMs: 12000 },
   );
-  return { ok: Boolean(content), latencyMs: Date.now() - startedAt };
+  return {
+    ok: Boolean(result.content),
+    latencyMs: Date.now() - startedAt,
+    model: result.model,
+  };
+}
+
+export async function listProviderModels(config: AiProviderConfig) {
+  if (!isApinexProvider(config)) return [];
+  return listApinexModels(config);
 }
 
 export async function getProviderForPing(
@@ -293,6 +425,232 @@ async function callProvider(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function callProviderWithModelFallback(
+  provider: AiProviderConfig,
+  messages: ChatMessage[],
+  options: {
+    temperature?: number;
+    maxTokens?: number;
+    timeoutMs?: number;
+  },
+) {
+  if (!isApinexProvider(provider)) {
+    return {
+      content: await callProvider(provider, messages, options),
+      model: provider.model,
+    };
+  }
+
+  const configuredModels =
+    provider.model === APINEX_AUTO_MODEL ? [] : [provider.model];
+  let availableModels: string[] = [];
+  try {
+    availableModels = await listApinexModels(provider);
+  } catch {
+    availableModels = [...APINEX_FALLBACK_MODELS];
+  }
+  const models = [
+    ...configuredModels,
+    ...(provider.model === APINEX_AUTO_MODEL
+      ? availableModels.filter(
+          (model) => !configuredModels.includes(model),
+        )
+      : []),
+    ...APINEX_FALLBACK_MODELS.filter(
+      (model) =>
+        !configuredModels.includes(model) && !availableModels.includes(model),
+    ),
+    ...(provider.model === APINEX_AUTO_MODEL
+      ? []
+      : availableModels.filter(
+          (model) =>
+            !configuredModels.includes(model) &&
+            !(APINEX_FALLBACK_MODELS as readonly string[]).includes(model),
+        )),
+  ];
+  const errors: string[] = [];
+  for (const model of models.slice(0, 20)) {
+    try {
+      return {
+        content: await callProvider({ ...provider, model }, messages, options),
+        model,
+      };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "خطای نامشخص";
+      errors.push(`${model}: ${message}`);
+      if (message.includes("(401)")) break;
+    }
+  }
+  if (errors.every((error) => error.includes("(403)"))) {
+    try {
+      await validateApinexAccess(provider);
+      throw new Error(
+        "کلید APInex معتبر است، اما این حساب برای فراخوانی مدل‌ها مجوز ندارد. کلید را در apinex.bond/keys دوباره بسازید و دسترسی Chat Completions حساب را بررسی کنید.",
+      );
+    } catch (error) {
+      throw error;
+    }
+  }
+  throw new Error(errors.join("\n"));
+}
+
+function isApinexProvider(provider: AiProviderConfig) {
+  try {
+    return new URL(provider.baseUrl).hostname === "api.apinex.bond";
+  } catch {
+    return false;
+  }
+}
+
+async function listApinexModels(provider: AiProviderConfig) {
+  const publicUrl = `https://apinex.bond/api/public/models`;
+  const publicResponse = await fetch(publicUrl, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (publicResponse.ok) {
+    const payload = (await publicResponse.json()) as {
+      models?: Array<{
+        id?: unknown;
+        health?: unknown;
+        allowFree?: unknown;
+        dollarsPer1M?: unknown;
+        supportsTools?: unknown;
+        supportsVision?: unknown;
+        contextWindow?: unknown;
+      }>;
+    };
+    const models = (payload.models ?? [])
+      .filter(
+        (model) =>
+          model.allowFree === true &&
+          model.health !== "down" &&
+          model.dollarsPer1M === 0,
+      )
+      .sort(
+        (left, right) =>
+          Number(Boolean(right.supportsTools)) -
+            Number(Boolean(left.supportsTools)) ||
+          Number(Boolean(right.supportsVision)) -
+            Number(Boolean(left.supportsVision)) ||
+          contextSize(right.contextWindow) - contextSize(left.contextWindow),
+      )
+      .map((model) => model.id)
+      .filter((model): model is string => typeof model === "string");
+    if (models.length) return models;
+  }
+
+  function contextSize(value: unknown) {
+    const text = typeof value === "string" ? value.toUpperCase() : "";
+    const number = Number.parseFloat(text);
+    if (!Number.isFinite(number)) return 0;
+    return text.endsWith("M") ? number * 1_000_000 : number * 1_000;
+  }
+
+  const response = await fetch(
+    `${provider.baseUrl.replace(/\/+$/, "")}/models`,
+    {
+      headers: { Authorization: `Bearer ${provider.apiKey}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`دریافت مدل‌های APInex ناموفق بود (${response.status})`);
+  }
+  const payload = (await response.json()) as {
+    data?: Array<{ id?: unknown }>;
+  };
+  return (payload.data ?? [])
+    .map((model) => model.id)
+    .filter(
+      (model): model is string =>
+        typeof model === "string" && model.startsWith("free/"),
+    );
+}
+
+async function validateApinexAccess(provider: AiProviderConfig) {
+  if (!provider.apiKey.startsWith("sk-apx")) {
+    throw new Error(
+      "کلید واردشده معتبر نیست. در apinex.bond/keys یک API key جدید با پیشوند sk-apx بسازید؛ ورود CLI یا کد دستگاه جایگزین API key نیست.",
+    );
+  }
+  const headers = { Authorization: `Bearer ${provider.apiKey}` };
+  const [subscriptionResponse, balanceResponse] = await Promise.all([
+    fetch(`${provider.baseUrl.replace(/\/+$/, "")}/subscription`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    }),
+    fetch(`${provider.baseUrl.replace(/\/+$/, "")}/balance`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    }),
+  ]);
+  if (!balanceResponse.ok) {
+    throw new Error(
+      balanceResponse.status === 401 || balanceResponse.status === 403
+        ? "این API key توسط APInex پذیرفته نشد. یک کلید فعال و جدید از apinex.bond/keys بسازید."
+        : `اعتبارسنجی کلید APInex ناموفق بود (${balanceResponse.status}).`,
+    );
+  }
+  if (subscriptionResponse.ok) {
+    const subscription = (await subscriptionResponse.json()) as {
+      allowed?: unknown;
+      tokens_remaining?: unknown;
+      resets_at_utc?: unknown;
+    };
+    if (subscription.allowed === false) {
+      const reset = subscription.resets_at_utc
+        ? new Date(String(subscription.resets_at_utc)).toLocaleString("fa-IR")
+        : "پس از تمدید سهمیه";
+      throw new Error(
+        `سهمیه رایگان APInex این حساب تمام شده است؛ مدل خودکار بعد از بازنشانی (${reset}) فعال می‌شود.`,
+      );
+    }
+  }
+}
+
+async function loadPlatformProvider(
+  providerId: AiProviderId,
+): Promise<AiProviderConfig | null> {
+  const result = await db.execute({
+    sql: "SELECT value FROM platform_settings WHERE key = ? LIMIT 1",
+    args: [`${PLATFORM_AI_SETTINGS_PREFIX}${providerId}`],
+  });
+  const encrypted = result.rows[0]?.value;
+  if (typeof encrypted !== "string") return null;
+  const data = JSON.parse(await decryptSecret(encrypted)) as Record<
+    string,
+    unknown
+  >;
+  if (
+    data.id !== providerId ||
+    typeof data.apiKey !== "string" ||
+    typeof data.baseUrl !== "string" ||
+    typeof data.model !== "string" ||
+    typeof data.priority !== "number" ||
+    typeof data.enabled !== "boolean"
+  ) {
+    throw new AiGatewayError(
+      "INVALID_PLATFORM_PROVIDER",
+      "تنظیمات سراسری APInex معتبر نیست؛ لطفاً آن را دوباره ذخیره کنید.",
+    );
+  }
+  return data as AiProviderConfig;
+}
+
+async function loadPlatformProviders(): Promise<AiProviderConfig[]> {
+  const providers = await Promise.all(
+    AI_PROVIDER_IDS.map((provider) => loadPlatformProvider(provider)),
+  );
+  return providers.filter(
+    (provider): provider is AiProviderConfig => provider !== null,
+  );
 }
 
 async function encryptionSecret() {

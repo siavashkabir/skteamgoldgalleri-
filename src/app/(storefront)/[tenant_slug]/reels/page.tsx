@@ -41,7 +41,7 @@ export default async function TenantReelsPage(props: PageProps<"/[tenant_slug]/r
       {reels.length ? (
         <ReelsPlayer logoUrl={store.logoUrl} reels={reels} settings={reelSettings} storeName={store.name} />
       ) : (
-        <p className="mx-auto max-w-md px-5 py-20 text-center text-sm text-[#858378]">هنوز ریلزی منتشر نشده است.</p>
+        <p className="mx-auto max-w-md px-5 py-20 text-center text-sm text-[var(--color-muted)]">هنوز ریلزی منتشر نشده است.</p>
       )}
     </main>
   );

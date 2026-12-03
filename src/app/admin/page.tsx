@@ -14,13 +14,11 @@ export default function AdminDashboardPage() {
 }
 
 async function Dashboard() {
-  const { tenantId, tenantName, enabledModules, role, businessType } =
+  const { tenantId, tenantName, enabledModules, businessType } =
     await getTenantAdminContext();
   const t = getTerminology(businessType);
-  const canUseEcommerce =
-    role === "super_admin" || enabledModules.includes("ecommerce");
+  const canUseEcommerce = enabledModules.includes("ecommerce");
   const canUseBookings =
-    role === "super_admin" ||
     enabledModules.includes("booking") ||
     enabledModules.includes("tourism");
   const [products, categories, tenantResult] = await Promise.all([
@@ -117,13 +115,13 @@ async function Dashboard() {
           value="مشاهده"
           description="درخواست‌های ثبت‌شده برای هماهنگی"
         /> : null}
-        {enabledModules.includes("gallery") || role === "super_admin" ? <DashboardCard
+        {enabledModules.includes("gallery") ? <DashboardCard
           href="/admin/custom-orders"
           label="سفارش اختصاصی"
           value="مشاهده"
           description="درخواست‌های طراحی اختصاصی مشتریان"
         /> : null}
-        {enabledModules.includes("articles") || role === "super_admin" ? <DashboardCard
+        {enabledModules.includes("articles") ? <DashboardCard
           href="/admin/articles"
           label="مقالات و مطالب آموزشی"
           value="مشاهده"

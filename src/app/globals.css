@@ -5,12 +5,12 @@
   --color-primary: #d4af37;
   --color-bg: #0a0a0a;
   --color-text: #ffffff;
+  --color-card: #151514;
+  --color-surface: #191918;
+  --color-muted: #969387;
+  --color-border: #34332f;
   --background: var(--color-bg);
   --foreground: var(--color-text);
-}
-
-.storefront-theme {
-  --color-surface: var(--color-card);
 }
 
 .template-luxury {

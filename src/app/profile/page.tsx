@@ -39,14 +39,14 @@ async function CustomerDashboard() {
     await Promise.all([
       db.execute({
         sql: `SELECT c.id, p.id AS product_id, p.name, p.price, c.quantity
-              FROM cart_items c
+              FROM tenant_cart_items c
               JOIN products p ON p.id = c.product_id AND p.tenant_id = c.tenant_id
               WHERE c.tenant_id = ? AND c.customer_id = ?
               ORDER BY c.created_at DESC`,
         args: [customer.tenantId, customer.userId],
       }),
       db.execute({
-        sql: `SELECT id, status, total, created_at FROM orders
+        sql: `SELECT id, status, total, created_at FROM tenant_orders
               WHERE customer_id = ? AND tenant_id = ?
               ORDER BY created_at DESC`,
         args: [customer.userId, customer.tenantId],
@@ -58,7 +58,7 @@ async function CustomerDashboard() {
       }),
       db.execute({
         sql: `SELECT id, image_url, description, status, created_at
-              FROM custom_orders
+              FROM tenant_custom_orders
               WHERE tenant_id = ? AND customer_id = ?
               ORDER BY created_at DESC`,
         args: [customer.tenantId, customer.userId],

@@ -8,16 +8,32 @@ import { useCart } from "../storefront-provider";
 import { useTerminology } from "@/config/terminology-context";
 import { useActionState, useEffect } from "react";
 import { validateCoupon, type CouponActionState } from "./coupon-actions";
+import { useMarketPrice } from "../market-price-context";
 
 export default function CartContent() {
   const {
     items,
     itemCount,
-    totalPrice,
     totalWeight,
     removeItem,
     setQuantity,
   } = useCart();
+  const { price } = useMarketPrice();
+  const liveItems = items.map((item) => {
+    const unitPrice =
+      price?.reliable && item.weight !== null && item.weight > 0
+        ? Math.round(
+            price.eighteenKPrice *
+              item.weight *
+              (1 + (item.laborPercentage ?? 0) / 100),
+          )
+        : item.price;
+    return { ...item, price: unitPrice };
+  });
+  const totalPrice = liveItems.reduce(
+    (total, item) => total + item.price * item.quantity,
+    0,
+  );
   const t = useTerminology();
   const [couponState, couponAction, couponPending] = useActionState(
     validateCoupon,
@@ -34,14 +50,14 @@ export default function CartContent() {
     <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
       <p className="text-xs font-medium text-[var(--color-primary)]">{t("yourCart")}</p>
       <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">مرور سفارش</h1>
-      <p className="mt-2 text-sm text-[#858378]">
+      <p className="mt-2 text-sm text-[var(--color-muted)]">
         {itemCount.toLocaleString("fa-IR")} {t("itemsInCart")}
       </p>
 
       {items.length ? (
         <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
-          <section className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-4 sm:px-6">
-            {items.map((item) => (
+          <section className="divide-y divide-[var(--color-border)]/[0.07] rounded-2xl border border-[var(--color-border)]/[0.07] bg-[var(--color-surface)] px-4 sm:px-6">
+            {liveItems.map((item) => (
               <article
                 className="flex gap-4 py-5 sm:gap-5"
                 key={`${item.tenantId}-${item.productId}`}
@@ -73,7 +89,7 @@ export default function CartContent() {
                     >
                       {item.name}
                     </Link>
-                    <p className="mt-1.5 text-xs text-[#858378]">
+                    <p className="mt-1.5 text-xs text-[var(--color-muted)]">
                       {item.weight === null
                         ? "وزن ثبت نشده"
                         : `${item.weight.toLocaleString("fa-IR")} گرم`}
@@ -83,10 +99,10 @@ export default function CartContent() {
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-                    <div className="flex items-center rounded-lg border border-white/[0.09]">
+                    <div className="flex items-center rounded-lg border border-[var(--color-border)]/[0.09]">
                       <button
                         aria-label="کاهش تعداد"
-                        className="px-3 py-1.5 text-[#c5c1b6] hover:text-[var(--color-primary)]"
+                        className="px-3 py-1.5 text-[var(--color-muted)] hover:text-[var(--color-primary)]"
                         onClick={() =>
                           item.quantity === 1
                             ? removeItem(item.productId)
@@ -101,7 +117,7 @@ export default function CartContent() {
                       </span>
                       <button
                         aria-label="افزایش تعداد"
-                        className="px-3 py-1.5 text-[#c5c1b6] hover:text-[var(--color-primary)]"
+                        className="px-3 py-1.5 text-[var(--color-muted)] hover:text-[var(--color-primary)]"
                         disabled={item.quantity >= 20}
                         onClick={() =>
                           setQuantity(item.productId, item.quantity + 1)
@@ -112,7 +128,7 @@ export default function CartContent() {
                       </button>
                     </div>
                     <button
-                      className="text-xs text-[#898578] transition hover:text-red-300"
+                      className="text-xs text-[var(--color-muted)] transition hover:text-red-300"
                       onClick={() => removeItem(item.productId)}
                       type="button"
                     >
@@ -126,7 +142,7 @@ export default function CartContent() {
 
           <aside className="h-fit rounded-2xl border border-[var(--color-primary)]/15 bg-[var(--color-surface)] p-5 sm:p-6">
             <h2 className="text-base font-semibold">خلاصه سفارش</h2>
-            <div className="mt-5 space-y-3 border-b border-white/[0.07] pb-5 text-sm">
+            <div className="mt-5 space-y-3 border-b border-[var(--color-border)]/[0.07] pb-5 text-sm">
               <SummaryLine label={`تعداد ${t("products")}`} value={itemCount.toLocaleString("fa-IR")} />
               <SummaryLine
                 label="وزن کل"
@@ -134,7 +150,7 @@ export default function CartContent() {
               />
             </div>
             <div className="flex items-center justify-between gap-3 py-5">
-              <span className="text-sm text-[#aaa79b]">جمع کل</span>
+              <span className="text-sm text-[var(--color-muted)]">جمع کل</span>
               <span className="text-base font-semibold text-[var(--color-primary)]">
                 {formatPrice(Math.max(0, totalPrice-(couponState.discount??0)))}
               </span>
@@ -143,7 +159,7 @@ export default function CartContent() {
               <input name="tenant_id" type="hidden" value={tenantId} />
               <input name="subtotal" type="hidden" value={totalPrice} />
               <div className="flex gap-2">
-                <input name="coupon" placeholder="کد تخفیف" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/10 px-3 py-2.5 text-sm" />
+                <input name="coupon" placeholder="کد تخفیف" className="min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 text-sm" />
                 <button disabled={couponPending} className="rounded-xl border border-[var(--color-primary)]/30 px-3 text-xs text-[var(--color-primary)]" type="submit">اعمال</button>
               </div>
               {couponState.error ? <p className="text-xs text-red-300">{couponState.error}</p> : null}
@@ -158,7 +174,7 @@ export default function CartContent() {
               </button>
             </form>
             <Link
-              className="mt-4 block text-center text-xs text-[#898578] hover:text-[var(--color-primary)]"
+              className="mt-4 block text-center text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]"
               href={`/${items[0].tenantSlug}`}
             >
               بازگشت به فروشگاه
@@ -166,12 +182,12 @@ export default function CartContent() {
           </aside>
         </div>
       ) : (
-        <section className="mt-8 rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-5 py-16 text-center">
+        <section className="mt-8 rounded-2xl border border-[var(--color-border)]/[0.07] bg-[var(--color-surface)] px-5 py-16 text-center">
           <span className="text-4xl text-[var(--color-primary)]/70" aria-hidden="true">
             ◇
           </span>
           <h2 className="mt-4 text-lg font-semibold">{t("cartEmpty")}</h2>
-          <p className="mt-2 text-sm text-[#858378]">
+          <p className="mt-2 text-sm text-[var(--color-muted)]">
             برای شروع، {t("products")} را ببینید.
           </p>
           <Link
@@ -189,8 +205,8 @@ export default function CartContent() {
 function SummaryLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3 text-xs">
-      <span className="text-[#858378]">{label}</span>
-      <span className="text-[#c5c1b6]">{value}</span>
+      <span className="text-[var(--color-muted)]">{label}</span>
+      <span className="text-[var(--color-muted)]">{value}</span>
     </div>
   );
 }

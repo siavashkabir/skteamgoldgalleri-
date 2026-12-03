@@ -372,6 +372,7 @@ function ProductForm({
           {aiEnabled ? (
             <AiGenerateButton
               instruction="توضیح محصول فارسی، جذاب و دقیق برای فروشگاه بنویس. خروجی Markdown کوتاه و قابل فروش باشد؛ ویژگی ناموجود اختراع نکن."
+              kind="product"
               sourceNames={["name", "price", "weight"]}
               targetName="description"
             />

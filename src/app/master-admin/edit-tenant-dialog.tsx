@@ -2,9 +2,9 @@
 
 import { useActionState, useState } from "react";
 import type { BusinessCategoryOption } from "@/lib/business-categories";
-import type { TenantModule } from "@/lib/tenant-modules";
+import { enabledMasterTabs, type TenantModule } from "@/lib/tenant-modules";
 import type { ThemeSettings } from "@/lib/theme-settings";
-import type { TenantAiProvider } from "@/lib/tenant-ai";
+import type { TenantAiConfig, TenantAiProvider } from "@/lib/tenant-ai";
 import { uploadImageDirect } from "@/lib/upload-client";
 import { updateTenant, type TenantActionState } from "./actions";
 import AiProviderFields from "./ai-provider-fields";
@@ -39,6 +39,13 @@ type Props = {
     status: "active" | "trial" | "suspended";
     expiryDate: string;
     aiProviders: TenantAiProvider[];
+    aiConfig: TenantAiConfig;
+    showHeaderWidget: boolean;
+    showChart: boolean;
+    chartType: "line" | "bar";
+    chartColor: string;
+    enabledCurrencies: string[];
+    marketOverrides: Record<string, number>;
   };
 };
 
@@ -49,6 +56,8 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
   const [state, formAction, pending] = useActionState(updateTenant, initialState);
   const [logoProgress, setLogoProgress] = useState(0);
   const [directLogoUrl, setDirectLogoUrl] = useState("");
+  const [templateId, setTemplateId] = useState(tenant.templateId);
+  const [enabledModules, setEnabledModules] = useState(tenant.enabledModules);
   const domain = tenant.domain?.replace(/^https?:\/\//i, "").replace(/\/$/, "") ?? "";
 
   return (
@@ -57,11 +66,11 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
         ویرایش و تنظیم دامنه
       </button>
       {isOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/70 p-4 backdrop-blur-sm">
           <section
             aria-labelledby={`edit-tenant-${tenant.id}`}
             aria-modal="true"
-            className="my-auto flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191918] shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191918] shadow-2xl"
             role="dialog"
           >
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-6 py-5 sm:px-8">
@@ -73,9 +82,11 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
             </div>
 
             <form action={formAction} className="flex min-h-0 flex-1 flex-col" encType="multipart/form-data">
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8">
                 <input name="id" type="hidden" value={tenant.id} />
-                <TenantFormTabs>
+                <TenantFormTabs
+                  enabledTabs={enabledMasterTabs(enabledModules)}
+                >
                   {{
                     basic: (
                       <div className="grid gap-4 sm:grid-cols-2">
@@ -93,7 +104,7 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                         </label>
                         <label className="block text-sm text-[#c5c1b6]">
                           قالب فروشگاه
-                          <select className={inputClass} defaultValue={tenant.templateId} name="template_id">
+                          <select className={inputClass} name="template_id" onChange={(event) => setTemplateId(event.target.value as typeof templateId)} value={templateId}>
                             <option value="luxury">لوکس</option>
                             <option value="minimal">مینیمال</option>
                             <option value="classic">کلاسیک</option>
@@ -155,7 +166,21 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                             <textarea className={`${inputClass} min-h-24 py-3`} defaultValue={tenant.description} maxLength={5000} name="description" rows={3} />
                           </label>
                         </div>
-                        <ThemeSettingsFields defaultValue={tenant.themeSettings} />
+                        <ThemeSettingsFields
+                          defaultValue={tenant.themeSettings}
+                          defaultCurrencies={tenant.enabledCurrencies}
+                          defaultMarketOverrides={tenant.marketOverrides}
+                          displaySettings={{
+                            showHeaderWidget: tenant.showHeaderWidget,
+                            showChart: tenant.showChart,
+                            chartType: tenant.chartType,
+                            chartColor: tenant.chartColor,
+                          }}
+                          key={`${templateId}-${enabledModules.includes("gold_prices")}`}
+                          showMarketSettings
+                          showGoldSettings={enabledModules.includes("gold_prices")}
+                          templateId={templateId}
+                        />
                       </div>
                     ),
                     modules: (
@@ -166,10 +191,17 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                           initialTomanRate={tenant.tomanRate}
                           initialType={tenant.businessType}
                           inputClass={inputClass}
+                          onModulesChange={setEnabledModules}
                         />
                       </div>
                     ),
-                    ai: <AiProviderFields defaultValue={tenant.aiProviders} tenantId={tenant.id} />,
+                    ai: (
+                      <AiProviderFields
+                        config={tenant.aiConfig}
+                        defaultValue={tenant.aiProviders}
+                        tenantId={tenant.id}
+                      />
+                    ),
                     identity: (
                       <div className="grid gap-4 sm:grid-cols-2">
                         <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
@@ -231,14 +263,12 @@ function DomainHelp({ domain }: { domain: string }) {
   return (
     <section className="rounded-xl border border-[#d6ad56]/20 bg-[#d6ad56]/[0.04] p-4 sm:col-span-2">
       <h3 className="font-semibold text-[#e2c16d]">تنظیم دامنه</h3>
-      <div className="mt-3 overflow-x-auto rounded-lg border border-white/[0.08]">
-        <table className="w-full min-w-[400px] text-left text-xs" dir="ltr">
-          <thead className="bg-white/[0.04] text-[#aaa79b]"><tr><th className="p-3">Type</th><th className="p-3">Name / Host</th><th className="p-3">Target</th></tr></thead>
-          <tbody><tr><td className="p-3">CNAME</td><td className="p-3">{domain || "shop.example.com"}</td><td className="p-3">skteamgoldgalleri.sk-team-it.workers.dev</td></tr></tbody>
-        </table>
+      <div className="mt-3 grid gap-3 rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-xs sm:grid-cols-2" dir="ltr">
+        <div><span className="text-[#858378]">Type</span><p className="mt-1">CNAME</p></div>
+        <div className="min-w-0"><span className="text-[#858378]">Name / Host</span><p className="mt-1 break-all">{domain || "shop.example.com"}</p></div>
       </div>
       <ol className="mt-3 list-decimal space-y-1 pr-5 text-xs leading-5 text-[#aaa79b]">
-        <li>در تنظیمات Custom Domains Worker، دامنه را اضافه و تأیید کنید.</li>
+        <li>در تنظیمات Cloudflare Custom Domains، دامنه را به Worker پلتفرم متصل کنید.</li>
         <li>برای دامنه ریشه، در صورت نیاز از CNAME flattening کلادفلر استفاده کنید.</li>
         <li>پس از انتشار DNS، دامنه را در فیلد بالا ذخیره کنید.</li>
       </ol>

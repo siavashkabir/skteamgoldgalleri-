@@ -7,7 +7,7 @@ import AiGenerateButton from "../ai-generate-button";
 
 export default async function ArticlesPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("articles")) {
+  if (!context.enabledModules.includes("articles")) {
     notFound();
   }
   const result = await db.execute({
@@ -47,6 +47,7 @@ export default async function ArticlesPage() {
           {context.role === "super_admin" || context.enabledModules.includes("ai") ? (
             <AiGenerateButton
               instruction="یک مقاله فارسی قابل انتشار، با عنوان‌بندی Markdown و ساختار روشن برای فروشگاه بنویس. بدون ادعای نامطمئن."
+              kind="article"
               sourceNames={["title"]}
               targetName="content"
             />

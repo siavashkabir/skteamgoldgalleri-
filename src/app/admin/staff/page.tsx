@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 
 export default async function StaffPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("staff")) notFound();
+  if (!context.enabledModules.includes("staff")) notFound();
   const { tenantId } = context;
   const result = await db.execute({
     sql: "SELECT user_id, email, permissions FROM tenant_staff WHERE tenant_id = ? ORDER BY created_at DESC",

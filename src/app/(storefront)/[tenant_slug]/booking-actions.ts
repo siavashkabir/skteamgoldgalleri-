@@ -1,10 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { db } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/storefront-data";
 import { hasTenantModule } from "@/lib/tenant-modules";
 import type { AdminActionState } from "@/app/admin/action-state";
+import { createBookingRequest } from "@/lib/booking";
 
 export async function createBooking(
   _previousState: AdminActionState,
@@ -23,46 +22,20 @@ export async function createBooking(
   ) {
     return { error: "امکان ثبت درخواست در این فروشگاه فعال نیست." };
   }
-  if (
-    name.length < 2 ||
-    name.length > 120 ||
-    phone.length < 5 ||
-    phone.length > 40 ||
-    serviceId.length > 160 ||
-    !isValidDate(bookingDate)
-  ) {
-    return { error: "اطلاعات درخواست معتبر نیست." };
-  }
-  await db.execute({
-    sql: `INSERT INTO bookings
-            (id, tenant_id, name, phone, service_id, booking_date, status)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-    args: [
-      crypto.randomUUID(),
-      store.id,
-      name,
-      phone,
-      serviceId || null,
-      bookingDate,
-    ],
+  const result = await createBookingRequest({
+    tenantId: store.id,
+    tenantSlug: store.slug,
+    name,
+    phone,
+    service: serviceId,
+    date: bookingDate,
+    source: "website",
   });
-  revalidatePath(`/${store.slug}`);
+  if ("error" in result) return { error: result.error };
   return { success: "درخواست شما ثبت شد؛ فروشگاه برای هماهنگی با شما تماس می‌گیرد." };
 }
 
 function readText(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-function isValidDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value &&
-    date >= today
-  );
 }

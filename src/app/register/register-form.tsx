@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { registerCustomer } from "./actions";
 
-export default function RegisterForm({ tenantSlug }: { tenantSlug: string }) {
+export default function RegisterForm() {
   const [state, action, pending] = useActionState(registerCustomer, {});
-  const loginHref = `/login?next=${encodeURIComponent(`/${tenantSlug}`)}`;
+  const loginHref = "/login";
   return (
     <form action={action} className="space-y-4">
-      <input name="tenant_slug" type="hidden" value={tenantSlug} />
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm text-[#c5c1b6]">
           نام

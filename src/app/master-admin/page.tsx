@@ -5,19 +5,25 @@ import {
   DEFAULT_STORE_SLUG,
   DEFAULT_TENANT_ID,
 } from "@/lib/storefront-types";
+import { getTenantSiteUrl } from "@/lib/tenant-domain";
 import { getBusinessCategoryOptions } from "@/lib/business-categories";
 import AddTenantDialog from "./add-tenant-dialog";
 import EditTenantDialog from "./edit-tenant-dialog";
 import PlatformSettingsForm from "./platform-settings-form";
+import PlatformAiSettingsForm from "./platform-ai-settings-form";
 import GlobalBannerForm from "./global-banner-form";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
 import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 import { parseTenantModules, type TenantModule } from "@/lib/tenant-modules";
 import {
+  APINEX_AUTO_MODEL,
+  parseTenantAiConfig,
   parseTenantAiProviders,
+  type TenantAiConfig,
   type TenantAiProvider,
 } from "@/lib/tenant-ai";
+import { getPlatformAiProvider } from "@/lib/ai-gateway";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +52,13 @@ type Tenant = {
   status: "active" | "trial" | "suspended";
   expiryDate: string;
   aiProviders: TenantAiProvider[];
+  aiConfig: TenantAiConfig;
+  showHeaderWidget: boolean;
+  showChart: boolean;
+  chartType: "line" | "bar";
+  chartColor: string;
+  enabledCurrencies: string[];
+  marketOverrides: Record<string, number>;
 };
 
 type MasterTool = {
@@ -67,12 +80,21 @@ async function MasterAdminContent() {
   const businessCategories = getBusinessCategoryOptions();
   const { email: accountEmail } = await getSuperAdminContext();
 
-  const [result, platformResult, masterSettingsResult, toolsResult, aiProvidersResult] = await Promise.all([
+  const [
+    result,
+    platformResult,
+    masterSettingsResult,
+    toolsResult,
+    aiProvidersResult,
+    platformAiProvider,
+  ] = await Promise.all([
     db.execute(`SELECT id, name, domain, owner_email, template_id, created_at, description, logo_url, hero_title,
                        hero_subtitle, phone_numbers, address_text, location_url,
                        instagram_url, telegram_url, whatsapp_url, toman_rate,
                        theme_settings, status, expiry_date, business_type,
-                       enabled_modules, kyc_data
+                       enabled_modules, kyc_data, show_header_widget, show_chart,
+                       chart_type, chart_color, enabled_currencies,
+                       ai_persona_mode, ai_allowed_topics, ai_custom_prompt, ai_config
                 FROM tenants ORDER BY created_at DESC`),
     db.execute("SELECT key, value FROM platform_settings"),
     db.execute("SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1"),
@@ -80,11 +102,22 @@ async function MasterAdminContent() {
     db.execute(`SELECT tenant_id, provider, enabled,
                       api_key_encrypted IS NOT NULL AS has_key, model, priority
                 FROM ai_providers ORDER BY priority`),
+    getPlatformAiProvider("custom"),
   ]);
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
   );
   const aiProvidersByTenant = new Map<string, TenantAiProvider[]>();
+  const overrideResult = await db.execute(
+    "SELECT tenant_id, key, value FROM market_price_overrides",
+  );
+  const overridesByTenant = new Map<string, Record<string, number>>();
+  for (const row of overrideResult.rows) {
+    const tenantId = String(row.tenant_id);
+    const current = overridesByTenant.get(tenantId) ?? {};
+    current[String(row.key)] = Number(row.value);
+    overridesByTenant.set(tenantId, current);
+  }
   for (const row of aiProvidersResult.rows) {
     const tenantId = String(row.tenant_id);
     const current = aiProvidersByTenant.get(tenantId) ?? [];
@@ -129,6 +162,20 @@ async function MasterAdminContent() {
     status: row.status === "trial" || row.status === "suspended" ? row.status : "active",
     expiryDate: row.expiry_date === null ? "" : String(row.expiry_date),
     aiProviders: parseTenantAiProviders(aiProvidersByTenant.get(String(row.id))),
+    aiConfig: parseTenantAiConfig(row.ai_config, {
+      mode: row.ai_persona_mode,
+      allowedTopics:
+        row.ai_allowed_topics == null ? "" : String(row.ai_allowed_topics),
+      customPrompt:
+        row.ai_custom_prompt == null ? "" : String(row.ai_custom_prompt),
+    }),
+    showHeaderWidget: row.show_header_widget !== 0,
+    showChart: row.show_chart !== 0,
+    chartType: row.chart_type === "bar" ? "bar" : "line",
+    chartColor:
+      row.chart_color == null ? "#d4af37" : String(row.chart_color),
+    enabledCurrencies: parseCurrencies(row.enabled_currencies),
+    marketOverrides: overridesByTenant.get(String(row.id)) ?? {},
   }));
   const tools: MasterTool[] = toolsResult.rows.map((row) => ({
     id: String(row.id),
@@ -316,6 +363,31 @@ async function MasterAdminContent() {
               />
             </section>
 
+            <section aria-labelledby="platform-ai-settings-heading">
+              <div className="mb-3">
+                <h2 className="text-base font-semibold" id="platform-ai-settings-heading">
+                  هوش مصنوعی سراسری با APInex
+                </h2>
+                <p className="mt-1 text-xs text-[#858378]">
+                  یک کلید مشترک برای همه فروشگاه‌ها؛ بدون نیاز به کلید جداگانه در هر فروشگاه
+                </p>
+              </div>
+              <PlatformAiSettingsForm
+                baseUrl={
+                  platformAiProvider.hasKey
+                    ? platformAiProvider.baseUrl
+                    : "https://api.apinex.bond/v1"
+                }
+                enabled={platformAiProvider.enabled}
+                hasKey={platformAiProvider.hasKey}
+                model={
+                  platformAiProvider.hasKey
+                    ? platformAiProvider.model
+                    : APINEX_AUTO_MODEL
+                }
+              />
+            </section>
+
             <section aria-labelledby="master-tools-heading" className="mb-8">
               <div className="mb-3 flex items-center justify-between gap-4">
                 <div>
@@ -371,7 +443,52 @@ async function MasterAdminContent() {
               </div>
 
               {tenants.length > 0 ? (
-                <div className="overflow-x-auto">
+                <>
+                <div className="space-y-3 p-4 md:hidden">
+                  {tenants.map((tenant) => (
+                    <article className="min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4" key={tenant.id}>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#d6ad56]/10 font-semibold text-[#d6ad56]">{tenant.name.slice(0, 1)}</span>
+                        <div className="min-w-0">
+                          <h3 className="truncate font-medium">{tenant.name}</h3>
+                          <p className="mt-1 truncate text-[11px] text-[#858378]" dir="ltr">{tenant.ownerEmail}</p>
+                        </div>
+                      </div>
+                      <dl className="mt-4 grid gap-2 text-xs">
+                        <div className="flex min-w-0 items-start justify-between gap-3"><dt className="shrink-0 text-[#858378]">دامنه</dt><dd className="min-w-0 break-all text-left" dir="ltr">{tenant.domain || "—"}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-[#858378]">تاریخ ثبت</dt><dd>{formatDate(tenant.createdAt)}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-[#858378]">وضعیت</dt><dd>{tenant.status === "active" ? "فعال" : tenant.status === "trial" ? "آزمایشی" : "تعلیق‌شده"}</dd></div>
+                      </dl>
+                      <div className="mt-4 grid grid-cols-2 gap-2">
+                        {tenant.domain ? (
+                          <a
+                            className="rounded-lg border border-[#d6ad56]/30 px-2 py-2.5 text-center text-xs text-[#e2c16d]"
+                            href={getTenantSiteUrl({
+                              id: tenant.id,
+                              domain: tenant.domain,
+                              defaultTenantId: DEFAULT_TENANT_ID,
+                              defaultStoreSlug: DEFAULT_STORE_SLUG,
+                            })}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          >
+                            مشاهده سایت
+                          </a>
+                        ) : (
+                          <span className="rounded-lg border border-white/10 px-2 py-2.5 text-center text-xs text-white/35">
+                            دامنه تنظیم نشده
+                          </span>
+                        )}
+                        <EditTenantDialog categories={businessCategories} tenant={tenant} />
+                        <form action={impersonateTenant} className="col-span-2">
+                          <input name="tenant_id" type="hidden" value={tenant.id} />
+                          <button className="w-full rounded-lg border border-emerald-400/20 px-3 py-2.5 text-xs text-emerald-200" type="submit">ورود به پنل فروشگاه</button>
+                        </form>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[640px] text-right text-sm">
                     <thead className="bg-white/[0.02] text-xs text-[#858378]">
                       <tr>
@@ -423,12 +540,23 @@ async function MasterAdminContent() {
                             {tenant.id.slice(0, 8)}
                           </td>
                           <td className="px-6 py-4">
-                            <Link
-                              className="inline-flex whitespace-nowrap rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs font-medium text-[#e2c16d] transition hover:bg-[#d6ad56]/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2bf70]"
-                              href={`/${tenant.id === DEFAULT_TENANT_ID ? DEFAULT_STORE_SLUG : tenant.id}`}
-                            >
-                              مشاهده سایت
-                            </Link>
+                            {tenant.domain ? (
+                              <a
+                                className="inline-flex whitespace-nowrap rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs font-medium text-[#e2c16d] transition hover:bg-[#d6ad56]/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2bf70]"
+                                href={getTenantSiteUrl({
+                                  id: tenant.id,
+                                  domain: tenant.domain,
+                                  defaultTenantId: DEFAULT_TENANT_ID,
+                                  defaultStoreSlug: DEFAULT_STORE_SLUG,
+                                })}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                              >
+                                مشاهده سایت
+                              </a>
+                            ) : (
+                              <span className="text-xs text-white/35">دامنه تنظیم نشده</span>
+                            )}
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-2">
@@ -449,6 +577,7 @@ async function MasterAdminContent() {
                     </tbody>
                   </table>
                 </div>
+                </>
               ) : (
                 <div className="flex flex-col items-center px-6 py-16 text-center">
                   <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#d6ad56]/15 bg-[#d6ad56]/[0.07] text-[#d6ad56]">
@@ -509,6 +638,17 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("fa-IR", {
     dateStyle: "medium",
   }).format(new Date(`${value.replace(" ", "T")}Z`));
+}
+
+function parseCurrencies(value: unknown): string[] {
+  try {
+    const parsed = JSON.parse(typeof value === "string" ? value : "[]");
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === "string")
+      ? parsed
+      : ["USD", "XAU", "18K", "BUBBLE"];
+  } catch {
+    return ["USD", "XAU", "18K", "BUBBLE"];
+  }
 }
 
 function DashboardIcon() {

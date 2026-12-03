@@ -8,12 +8,14 @@ export default function PriceCalculator() {
   const [labor, setLabor] = useState("0");
   const { price, error } = useMarketPrice();
   const goldPrice = price?.eighteenKPrice ?? null;
+  const reliable = price?.reliable === true;
 
   const total = useMemo(() => {
     const grams = Number(weight);
     const laborPercentage = Number(labor);
     if (
       goldPrice === null ||
+      !reliable ||
       !Number.isFinite(grams) ||
       grams <= 0 ||
       !Number.isFinite(laborPercentage) ||
@@ -23,17 +25,17 @@ export default function PriceCalculator() {
     }
     const estimate = goldPrice * grams * (1 + laborPercentage / 100);
     return Number.isFinite(estimate) ? estimate : null;
-  }, [goldPrice, labor, weight]);
+  }, [goldPrice, labor, reliable, weight]);
 
   return (
     <section className="rounded-2xl border border-[var(--color-primary)]/20 bg-[var(--color-surface)] p-5 sm:p-7">
       <p className="text-xs font-medium text-[var(--color-primary)]">برآورد سریع</p>
       <h2 className="mt-2 text-xl font-semibold">ماشین‌حساب قیمت طلا</h2>
-      <p className="mt-1 text-xs leading-6 text-[#858378]">
+      <p className="mt-1 text-xs leading-6 text-[var(--color-muted)]">
         برآورد بر اساس نرخ لحظه‌ای هر گرم طلای ۱۸ عیار و اجرت واردشده.
       </p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm text-[#c5c1b6]">
+        <label className="block text-sm text-[var(--color-muted)]">
           وزن (گرم)
           <input
             className={inputClass}
@@ -45,7 +47,7 @@ export default function PriceCalculator() {
             value={weight}
           />
         </label>
-        <label className="block text-sm text-[#c5c1b6]">
+        <label className="block text-sm text-[var(--color-muted)]">
           اجرت (درصد)
           <input
             className={inputClass}
@@ -58,14 +60,14 @@ export default function PriceCalculator() {
           />
         </label>
       </div>
-      <div aria-live="polite" className="mt-5 rounded-xl border border-white/[0.07] bg-[var(--color-bg)] p-4">
+      <div aria-live="polite" className="mt-5 rounded-xl border border-[var(--color-border)]/[0.07] bg-[var(--color-bg)] p-4">
         {total === null ? (
-          <p className={`text-sm ${error ? "text-red-300" : "text-[#969387]"}`}>
-            {error || "در حال دریافت قیمت لحظه‌ای..."}
+          <p className={`text-sm ${error ? "text-red-300" : "text-[var(--color-muted)]"}`}>
+            {error || (!reliable ? "قیمت معتبر بازار هنوز دریافت نشده است." : "در حال دریافت قیمت لحظه‌ای...")}
           </p>
         ) : (
           <>
-            <p className="text-xs text-[#969387]">مبلغ تقریبی</p>
+            <p className="text-xs text-[var(--color-muted)]">مبلغ تقریبی</p>
             <p className="mt-1 text-xl font-semibold text-[var(--color-primary)]">
               {Math.round(total).toLocaleString("fa-IR")} تومان
             </p>
@@ -77,4 +79,4 @@ export default function PriceCalculator() {
 }
 
 const inputClass =
-  "mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]/60";
+  "mt-2 h-11 w-full rounded-xl border border-[var(--color-border)]/[0.09] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]/60";

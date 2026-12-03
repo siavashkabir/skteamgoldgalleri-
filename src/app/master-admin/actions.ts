@@ -11,21 +11,32 @@ import {
   isThemeColor,
   type ThemeSettings,
 } from "@/lib/theme-settings";
+import {
+  parseStorefrontCopy,
+  STOREFRONT_COPY_FIELDS,
+} from "@/lib/storefront-copy";
 import { filterModulesForBusiness } from "@/lib/business-categories";
 import {
   TENANT_MODULES,
   type TenantModule,
 } from "@/lib/tenant-modules";
 import {
+  APINEX_AUTO_MODEL,
+  DEFAULT_TENANT_AI_CONFIG,
+  parseTenantAiConfig,
   TENANT_AI_PROVIDER_IDS,
+  type TenantAiConfig,
   type TenantAiProvider,
   type TenantAiProviderId,
 } from "@/lib/tenant-ai";
 import {
   PROVIDER_DEFAULTS,
+  getPlatformProviderForPing,
   getProviderForPing,
+  listProviderModels,
   pingProvider,
   recordProviderPing,
+  savePlatformAiProvider,
   saveTenantProvider,
 } from "@/lib/ai-gateway";
 import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
@@ -53,7 +64,13 @@ export async function createTenant(
   const status = readTenantStatus(formData);
   const expiryDate = readExpiryDate(formData);
   const tomanRate = readOptionalPositiveNumber(formData, "toman_rate");
-  const aiProviders = readTenantAiProviders(formData);
+  const aiProviders = formData.has("ai_config_present")
+    ? readTenantAiProviders(formData)
+    : [];
+  const aiConfig = formData.has("ai_config_present")
+    ? readTenantAiConfig(formData)
+    : DEFAULT_TENANT_AI_CONFIG;
+  const displaySettings = readDisplaySettings(formData);
   const phoneNumbers = readText(formData, "phone_numbers")
     .split(/\r?\n/)
     .map((phone) => phone.trim())
@@ -100,7 +117,7 @@ export async function createTenant(
   if (await isCustomerEmail(ownerEmail)) {
     return { error: "این ایمیل به حساب مشتری تعلق دارد؛ برای مالک فروشگاه از یک حساب مدیریتی استفاده کنید." };
   }
-  if (!templateId || !status || expiryDate === false || tomanRate === false || !aiProviders) {
+  if (!templateId || !status || expiryDate === false || tomanRate === false || !aiProviders || !aiConfig || !displaySettings) {
     return { error: "قالب یا وضعیت اشتراک معتبر نیست." };
   }
   if (!enabledModules || businessType.length > 120) {
@@ -139,8 +156,10 @@ export async function createTenant(
             (id, name, domain, owner_email, business_type, template_id,
              enabled_modules, kyc_data, logo_url, status, expiry_date, theme_settings,
              toman_rate, phone_numbers, address_text, location_url, instagram_url,
-             telegram_url, whatsapp_url, social_links)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             telegram_url, whatsapp_url, social_links, show_header_widget,
+             show_chart, chart_type, chart_color, enabled_currencies,
+             ai_persona_mode, ai_allowed_topics, ai_custom_prompt, ai_config)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       id,
       name,
@@ -166,9 +185,19 @@ export async function createTenant(
         telegram: telegramUrl,
         whatsapp: whatsappUrl,
       }),
+      displaySettings.showHeaderWidget,
+      displaySettings.showChart,
+      displaySettings.chartType,
+      displaySettings.chartColor,
+      displaySettings.enabledCurrencies,
+      aiConfig.mode,
+      aiConfig.allowedTopics,
+      aiConfig.customPrompt,
+      JSON.stringify(aiConfig),
     ],
   });
-  await saveTenantAiProviders(id, aiProviders);
+  if (aiProviders.length) await saveTenantAiProviders(id, aiProviders);
+  await saveMarketOverrides(id, formData);
 
   revalidatePath("/master-admin");
   return { success: "فروشگاه جدید با موفقیت اضافه شد." };
@@ -205,7 +234,10 @@ export async function updateTenant(
   const whatsappUrl = readText(formData, "whatsapp_url");
   const tomanRateInput = readText(formData, "toman_rate");
   const tomanRate = tomanRateInput ? Number(tomanRateInput) : null;
-  const aiProviders = readTenantAiProviders(formData);
+  const hasAiFields = formData.has("ai_config_present");
+  const aiProviders = hasAiFields ? readTenantAiProviders(formData) : [];
+  const aiConfig = hasAiFields ? readTenantAiConfig(formData) : null;
+  const displaySettings = readDisplaySettings(formData);
   const status = readTenantStatus(formData);
   const expiryDate = readExpiryDate(formData);
   const description = readText(formData, "description");
@@ -238,7 +270,11 @@ export async function updateTenant(
   if (await isCustomerEmail(ownerEmail)) {
     return { error: "این ایمیل به حساب مشتری تعلق دارد؛ برای مالک فروشگاه از یک حساب مدیریتی استفاده کنید." };
   }
-  if (!templateId || !aiProviders) {
+  if (
+    !templateId ||
+    !displaySettings ||
+    (hasAiFields && (!aiProviders || !aiConfig))
+  ) {
     return { error: "قالب فروشگاه معتبر نیست." };
   }
   if (!enabledModules || businessType.length > 120) {
@@ -299,7 +335,14 @@ export async function updateTenant(
           description = ?, logo_url = ?, hero_title = ?,
           hero_subtitle = ?, phone_numbers = ?, address_text = ?, location_url = ?,
           instagram_url = ?, telegram_url = ?, whatsapp_url = ?, social_links = ?,
-          toman_rate = ?, theme_settings = ?, status = ?, expiry_date = ? WHERE id = ?`,
+          toman_rate = ?, theme_settings = ?, status = ?, expiry_date = ?,
+          show_header_widget = ?, show_chart = ?, chart_type = ?,
+          chart_color = ?, enabled_currencies = ?,
+          ai_persona_mode = COALESCE(?, ai_persona_mode),
+          ai_allowed_topics = COALESCE(?, ai_allowed_topics),
+          ai_custom_prompt = COALESCE(?, ai_custom_prompt),
+          ai_config = COALESCE(?, ai_config)
+          WHERE id = ?`,
     args: [
       name,
       domain || null,
@@ -327,13 +370,23 @@ export async function updateTenant(
       JSON.stringify(themeResult.theme),
       status,
       expiryDate || null,
+      displaySettings.showHeaderWidget,
+      displaySettings.showChart,
+      displaySettings.chartType,
+      displaySettings.chartColor,
+      displaySettings.enabledCurrencies,
+      aiConfig?.mode ?? null,
+      aiConfig?.allowedTopics ?? null,
+      aiConfig?.customPrompt ?? null,
+      aiConfig ? JSON.stringify(aiConfig) : null,
       id,
     ],
   });
   if (result.rowsAffected === 0) {
     return { error: "فروشگاه پیدا نشد." };
   }
-  await saveTenantAiProviders(id, aiProviders);
+  if (aiProviders?.length) await saveTenantAiProviders(id, aiProviders);
+  await saveMarketOverrides(id, formData);
 
   revalidatePath("/master-admin");
   revalidatePath("/", "layout");
@@ -530,6 +583,101 @@ export async function savePlatformSettings(
   return { success: "تنظیمات برند پلتفرم ذخیره شد." };
 }
 
+export async function savePlatformAiSettings(
+  _previousState: TenantActionState,
+  formData: FormData,
+): Promise<TenantActionState> {
+  await getSuperAdminContext();
+  const apiKey = readText(formData, "platform_ai_api_key");
+  const baseUrl = readText(formData, "platform_ai_base_url");
+  const model = readText(formData, "platform_ai_model");
+  const enabled = formData.get("platform_ai_enabled") === "on";
+  if (
+    apiKey.length > 500 ||
+    (apiKey && !apiKey.startsWith("sk-apx")) ||
+    (!model || (model !== APINEX_AUTO_MODEL && model.length > 200)) ||
+    !isHttpUrl(baseUrl)
+  ) {
+    return {
+      error:
+        apiKey && !apiKey.startsWith("sk-apx")
+          ? "کلید باید از apinex.bond/keys ساخته شده و با sk-apx شروع شود."
+          : "اطلاعات اتصال APInex معتبر نیست.",
+    };
+  }
+  try {
+    await savePlatformAiProvider({
+      provider: "custom",
+      apiKey: apiKey || undefined,
+      baseUrl,
+      model,
+      priority: 0,
+      enabled,
+    });
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "ذخیره تنظیمات APInex ناموفق بود.",
+    };
+  }
+  revalidatePath("/master-admin");
+  return {
+    success: "کلید APInex برای همه فروشگاه‌ها با موفقیت ذخیره شد.",
+  };
+}
+
+export async function pingPlatformAiProvider(input: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}): Promise<{ ok: boolean; message: string }> {
+  await getSuperAdminContext();
+  if (
+    input.apiKey.length > 500 ||
+    input.model.length > 200 ||
+    !isHttpUrl(input.baseUrl)
+  ) {
+    return { ok: false, message: "اطلاعات اتصال APInex معتبر نیست." };
+  }
+  try {
+    const config = await getPlatformProviderForPing("custom", input);
+    const result = await pingProvider(config);
+    return {
+      ok: true,
+      message: `اتصال APInex برقرار است؛ مدل ${result.model} (${result.latencyMs}ms).`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "آزمون اتصال APInex ناموفق بود.",
+    };
+  }
+}
+
+export async function listPlatformAiModels(input: {
+  apiKey: string;
+  baseUrl: string;
+}): Promise<{ models: string[]; error?: string }> {
+  await getSuperAdminContext();
+  try {
+    const config = await getPlatformProviderForPing("custom", input);
+    return { models: await listProviderModels(config) };
+  } catch (error) {
+    return {
+      models: [],
+      error:
+        error instanceof Error
+          ? error.message
+          : "دریافت مدل‌های APInex ناموفق بود.",
+    };
+  }
+}
+
 export async function signOut() {
   await clearImpersonatedTenant();
   const supabase = await createSupabaseServerClient();
@@ -555,6 +703,40 @@ function normalizeDomainInput(value: string): string {
     .replace(/:\d+$/, "");
 }
 
+function readDisplaySettings(formData: FormData) {
+  const hasMarketSettings =
+    formData.has("chart_type") || formData.has("chart_color");
+  const chartType = readText(formData, "chart_type") || "line";
+  const chartColor = readText(formData, "chart_color") || "#d4af37";
+  const enabledCurrencies = readText(formData, "enabled_currencies");
+  try {
+    const parsed: unknown = JSON.parse(enabledCurrencies);
+    if (
+      !["line", "bar"].includes(chartType) ||
+      !isThemeColor(chartColor) ||
+      !Array.isArray(parsed) ||
+      parsed.some((item) => typeof item !== "string")
+    ) {
+      return null;
+    }
+    return {
+      showHeaderWidget:
+        hasMarketSettings && formData.get("show_header_widget") ? 1 : 0,
+      showChart:
+        formData.has("show_chart")
+          ? formData.get("show_chart")
+            ? 1
+            : 0
+          : 0,
+      chartType,
+      chartColor,
+      enabledCurrencies,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function readThemeSettings(
   formData: FormData,
   tenantId: unknown,
@@ -564,11 +746,16 @@ async function readThemeSettings(
   const text = readText(formData, "theme_text");
   const accent = readText(formData, "theme_accent");
   const card = readText(formData, "theme_card");
+  const surface = readText(formData, "theme_surface");
+  const muted = readText(formData, "theme_muted");
+  const border = readText(formData, "theme_border");
   const existingImage = readText(formData, "theme_bg_image_url");
   const opacityText = readText(formData, "theme_bg_opacity");
   const opacity = opacityText ? Number(opacityText) : 45;
   const glassEffectText = readText(formData, "theme_glass_effect");
   const glassEffect = glassEffectText || "strong";
+  const paletteMode =
+    formData.get("theme_palette_mode") === "custom" ? "custom" : "preset";
   const image = formData.get("theme_bg_image");
   if (
     !isThemeColor(primary) ||
@@ -576,6 +763,9 @@ async function readThemeSettings(
     !isThemeColor(text) ||
     !isThemeColor(accent) ||
     !isThemeColor(card) ||
+    !isThemeColor(surface) ||
+    !isThemeColor(muted) ||
+    !isThemeColor(border) ||
     !["none", "subtle", "strong"].includes(glassEffect) ||
     !Number.isInteger(opacity) ||
     opacity < 0 ||
@@ -625,14 +815,27 @@ async function readThemeSettings(
   }
   return {
     theme: {
+      paletteMode,
+      useTemplatePalette: paletteMode === "preset",
       primary,
       background,
       text,
       accent,
       card,
+      surface,
+      muted,
+      border,
       bgImageUrl,
       bgOpacity: opacity,
       glassEffect: glassEffect as "none" | "subtle" | "strong",
+      copy: parseStorefrontCopy(
+        Object.fromEntries(
+          STOREFRONT_COPY_FIELDS.map(({ key }) => [
+            key,
+            readText(formData, `copy_${key}`),
+          ]),
+        ),
+      ),
     },
   };
 }
@@ -719,6 +922,56 @@ function readTenantAiProviders(formData: FormData): TenantAiProvider[] | null {
   return providers;
 }
 
+function readTenantAiConfig(formData: FormData): TenantAiConfig | null {
+  const parsed = parseTenantAiConfig({
+      mode: readText(formData, "ai_config_mode"),
+      assistantName: readText(formData, "ai_config_assistant_name"),
+      expertise: readText(formData, "ai_config_expertise"),
+      allowedTopics: readText(formData, "ai_config_allowed_topics"),
+      forbiddenTopics: readText(formData, "ai_config_forbidden_topics"),
+      customPrompt: readText(formData, "ai_config_custom_prompt"),
+      audience: readText(formData, "ai_config_audience"),
+      tone: readText(formData, "ai_config_tone"),
+      responseLength: readText(formData, "ai_config_response_length"),
+      knowledge: readText(formData, "ai_config_knowledge"),
+      dailyMessageLimit: Number(
+        readText(formData, "ai_config_daily_message_limit") || "30",
+      ),
+      allowGeneralKnowledge:
+        readText(formData, "ai_config_knowledge") === "broad",
+      requireNoGuessing: formData.get("ai_config_no_guessing") === "on",
+      citeUncertainty:
+        formData.get("ai_config_cite_uncertainty") === "on",
+      useCatalog: formData.get("ai_config_use_catalog") === "on",
+      useContactInfo: formData.get("ai_config_use_contact") === "on",
+      contentSeo: formData.get("ai_config_content_seo") === "on",
+      contentMarkdown:
+        formData.get("ai_config_content_markdown") === "on",
+      contentProductPrompt: readText(
+        formData,
+        "ai_config_product_prompt",
+      ),
+      contentArticlePrompt: readText(
+        formData,
+        "ai_config_article_prompt",
+      ),
+      contentReelPrompt: readText(
+        formData,
+        "ai_config_reel_prompt",
+      ),
+      allowAiBooking: formData.get("ai_config_allow_booking") === "on",
+  });
+  if (
+    parsed.customPrompt.length > 12000 ||
+    parsed.contentProductPrompt.length > 12000 ||
+    parsed.contentArticlePrompt.length > 12000 ||
+    parsed.contentReelPrompt.length > 12000
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
 async function saveTenantAiProviders(
   tenantId: string,
   providers: TenantAiProvider[],
@@ -731,6 +984,37 @@ async function saveTenantAiProviders(
       model: provider.model || PROVIDER_DEFAULTS[provider.provider].model,
       priority: provider.priority,
       enabled: provider.enabled,
+    });
+  }
+
+}
+
+async function saveMarketOverrides(
+  tenantId: string,
+  formData: FormData,
+): Promise<void> {
+  const keys = ["USD", "EUR", "AED", "TRY", "CNY", "XAU", "18K"];
+  for (const key of keys) {
+    const raw = readText(formData, `market_override_${key}`);
+    if (!raw) {
+      await db.execute({
+        sql: "DELETE FROM market_price_overrides WHERE tenant_id = ? AND key = ?",
+        args: [tenantId, key],
+      });
+      continue;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(`قیمت دستی ${key} معتبر نیست.`);
+    }
+    await db.execute({
+      sql: `INSERT INTO market_price_overrides
+                (tenant_id, key, value)
+              VALUES (?, ?, ?)
+              ON CONFLICT(tenant_id, key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = datetime('now')`,
+      args: [tenantId, key, value],
     });
   }
 }

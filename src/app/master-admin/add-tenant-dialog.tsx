@@ -9,6 +9,8 @@ import BusinessModulesFields from "./business-modules-fields";
 import TenantFormTabs from "./tenant-form-tabs";
 import ThemeSettingsFields from "./theme-settings-fields";
 import { useHistoryDialog } from "./use-history-dialog";
+import type { TenantModule } from "@/lib/tenant-modules";
+import { enabledMasterTabs } from "@/lib/tenant-modules";
 
 const initialState: TenantActionState = {};
 
@@ -21,6 +23,13 @@ export default function AddTenantDialog({
   const [state, formAction, pending] = useActionState(createTenant, initialState);
   const [logoProgress, setLogoProgress] = useState(0);
   const [directLogoUrl, setDirectLogoUrl] = useState("");
+  const [templateId, setTemplateId] = useState<
+    "luxury" | "minimal" | "classic" | "medical" | "tourism" | "corporate"
+  >("luxury");
+  const [enabledModules, setEnabledModules] = useState<TenantModule[]>([
+    "ecommerce",
+    "gallery",
+  ]);
 
   return (
     <>
@@ -38,7 +47,7 @@ export default function AddTenantDialog({
           <section
             aria-labelledby="add-tenant-title"
             aria-modal="true"
-            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191918] shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191918] shadow-2xl"
             role="dialog"
           >
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-6 py-5 sm:px-8">
@@ -54,8 +63,10 @@ export default function AddTenantDialog({
             </div>
 
             <form action={formAction} className="flex min-h-0 flex-1 flex-col" encType="multipart/form-data">
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-                <TenantFormTabs>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8">
+                <TenantFormTabs
+                  enabledTabs={enabledMasterTabs(enabledModules)}
+                >
                   {{
                     basic: (
                       <div className="grid gap-4 sm:grid-cols-2">
@@ -73,7 +84,7 @@ export default function AddTenantDialog({
                         </label>
                         <label className="block text-sm text-[#c5c1b6]">
                           قالب فروشگاه
-                          <select className={inputClass} defaultValue="luxury" name="template_id">
+                          <select className={inputClass} name="template_id" onChange={(event) => setTemplateId(event.target.value as typeof templateId)} value={templateId}>
                             <option value="luxury">لوکس</option>
                             <option value="minimal">مینیمال</option>
                             <option value="classic">کلاسیک</option>
@@ -116,12 +127,26 @@ export default function AddTenantDialog({
                           <input name="logo_url" type="hidden" value={directLogoUrl} />
                           {logoProgress > 0 ? <UploadProgress value={logoProgress} /> : null}
                         </label>
-                        <ThemeSettingsFields />
+                        <ThemeSettingsFields
+                          defaultCurrencies={
+                            enabledModules.includes("gold_prices")
+                              ? ["USD", "XAU", "18K", "BUBBLE"]
+                              : ["USD", "EUR", "AED", "TRY", "CNY"]
+                          }
+                          key={`${templateId}-${enabledModules.includes("gold_prices")}`}
+                          showMarketSettings
+                          showGoldSettings={enabledModules.includes("gold_prices")}
+                          templateId={templateId}
+                        />
                       </div>
                     ),
                     modules: (
                       <div className="grid gap-4">
-                        <BusinessModulesFields categories={categories} inputClass={inputClass} />
+                        <BusinessModulesFields
+                          categories={categories}
+                          inputClass={inputClass}
+                          onModulesChange={setEnabledModules}
+                        />
                       </div>
                     ),
                     ai: <AiProviderFields />,

@@ -17,6 +17,8 @@ import PriceTrends from "../price-trends";
 import TrustBadges from "../trust-badges";
 import HeroSection from "../hero-section";
 import { getTerminology } from "@/config/terminology";
+import { storefrontCopyValue } from "@/lib/storefront-copy";
+import { tenantHref } from "@/lib/tenant-href";
 import BookingForm from "./booking-form";
 
 
@@ -70,7 +72,10 @@ async function StorefrontContent({
     store.enabledModules.includes("tourism");
   const hasGallery = store.enabledModules.includes("gallery");
   const hasGold = store.enabledModules.includes("gold_prices");
-  const t = getTerminology(store.businessType);
+  const t = getTerminology(store.businessType, undefined, {
+    allProducts: store.themeSettings.copy.allProducts,
+    featuredProducts: store.themeSettings.copy.featuredProducts,
+  });
   const galleryImages = catalog.products.flatMap((product) =>
     [...product.images, ...(product.imageUrl ? [product.imageUrl] : [])].map(
       (src) => ({ src, alt: product.name }),
@@ -91,14 +96,17 @@ async function StorefrontContent({
           minimal: "retail",
           classic: "craft",
         } as const)[store.templateId]);
-  const heroBadge =
+  const heroBadge = storefrontCopyValue(
+    store.themeSettings.copy,
+    "heroBadge",
     store.templateId === "medical"
       ? "مراقبت و سلامت"
       : store.templateId === "tourism"
         ? "مقصد بعدی شما"
         : isCorporate
           ? "راهکارهای حرفه‌ای"
-          : businessConfig?.label ?? (hasGold ? "اصالت، ظرافت، ماندگاری" : store.name);
+          : businessConfig?.label ?? (hasGold ? "اصالت، ظرافت، ماندگاری" : store.name),
+  );
   const heroSubtitle =
     store.heroSubtitle ||
     businessConfig?.content.hero_subtitle ||
@@ -127,17 +135,19 @@ async function StorefrontContent({
               ? "#booking"
               : hasGallery
                 ? "#gallery"
-                : `/${store.slug}/contact`
+                : tenantHref(store, "/contact")
         }
-        ctaLabel={
+        ctaLabel={storefrontCopyValue(
+          store.themeSettings.copy,
+          "heroCta",
           hasEcommerce
             ? t("viewProducts")
             : hasBooking
               ? "رزرو نوبت"
               : hasGallery
                 ? "دیدن گالری"
-                : "تماس با ما"
-        }
+                : "تماس با ما",
+        )}
         description={heroDescription}
         heroStyle={heroStyle}
         imageAlt={store.name}
@@ -146,11 +156,15 @@ async function StorefrontContent({
         title={store.heroTitle || store.name}
       />
 
-      {hasEcommerce ? <TrustBadges /> : null}
+      {hasEcommerce ? <TrustBadges copy={store.themeSettings.copy} /> : null}
 
       {hasGold ? (
         <section className="mx-auto grid max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]">
-          <PriceTrends showChart />
+          <PriceTrends
+            chartColor={store.chart_color ?? undefined}
+            chartType={store.chart_type ?? undefined}
+            showChart={store.show_chart !== false && store.show_chart !== 0}
+          />
           <PriceCalculator />
         </section>
       ) : null}
@@ -166,8 +180,13 @@ async function StorefrontContent({
             </p>
             <h2 className="text-2xl font-semibold sm:text-3xl">{t("featuredProducts")}</h2>
           </div>
-          <p className="text-xs text-[#858378]">
-            {catalog.products.length.toLocaleString("fa-IR")} محصول قابل مشاهده
+          <p className="text-xs text-[var(--color-muted)]">
+            {catalog.products.length.toLocaleString("fa-IR")}{" "}
+            {storefrontCopyValue(
+              store.themeSettings.copy,
+              "productsCount",
+              "محصول قابل مشاهده",
+            )}
           </p>
         </div>
 
@@ -198,7 +217,7 @@ async function StorefrontContent({
               ))}
             </div>
           ) : (
-            <p className="rounded-2xl border border-white/[0.08] bg-[var(--color-surface)] p-8 text-sm text-[#929085]">
+            <p className="rounded-2xl border border-[var(--color-border)]/[0.08] bg-[var(--color-surface)] p-8 text-sm text-[var(--color-muted)]">
               هنوز تصویری برای نمایش ثبت نشده است.
             </p>
           )}
@@ -206,12 +225,12 @@ async function StorefrontContent({
       ) : null}
 
       {hasBooking ? (
-        <section className="border-y border-white/[0.07] bg-[var(--color-surface)]" id="booking">
+        <section className="border-y border-[var(--color-border)]/[0.07] bg-[var(--color-surface)]" id="booking">
           <div className="mx-auto max-w-4xl px-5 py-12 sm:px-8">
             <h2 className="text-2xl font-semibold">
               {store.templateId === "medical" ? "درخواست نوبت" : store.templateId === "tourism" ? "درخواست مشاوره سفر" : "ثبت درخواست"}
             </h2>
-            <p className="mb-6 mt-2 text-sm leading-7 text-[#929085]">
+            <p className="mb-6 mt-2 text-sm leading-7 text-[var(--color-muted)]">
               اطلاعات تماس خود را وارد کنید تا برای هماهنگی با شما تماس بگیریم.
             </p>
             <BookingForm tenantSlug={store.slug} />
@@ -219,14 +238,22 @@ async function StorefrontContent({
         </section>
       ) : null}
 
-      {hasEcommerce ? <section className="border-y border-white/[0.05] bg-[var(--color-surface)]">
+      {hasEcommerce ? <section className="border-y border-[var(--color-border)]/[0.05] bg-[var(--color-surface)]">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 sm:px-8 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="font-semibold text-[var(--color-text)]">
-              انتخابی ارزشمند، تجربه‌ای مطمئن
+              {storefrontCopyValue(
+                store.themeSettings.copy,
+                "qualityTitle",
+                "انتخابی ارزشمند، تجربه‌ای مطمئن",
+              )}
             </p>
-            <p className="mt-1.5 text-xs leading-6 text-[#858378]">
-              هر قطعه با توجه به زیبایی و کیفیت انتخاب شده است.
+            <p className="mt-1.5 text-xs leading-6 text-[var(--color-muted)]">
+              {storefrontCopyValue(
+                store.themeSettings.copy,
+                "qualityDescription",
+                "هر قطعه با توجه به زیبایی و کیفیت انتخاب شده است.",
+              )}
             </p>
           </div>
           <Link

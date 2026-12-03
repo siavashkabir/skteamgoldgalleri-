@@ -16,9 +16,16 @@ export type MarketPrice = {
   liraPrice?: number;
   yuanPrice?: number;
   eighteenKPrice: number;
+  localEighteenKPrice?: number;
   globalEighteenKPrice: number;
   bubblePercentage: number;
   updatedAt: string;
+  reliable: boolean;
+  pricingPolicy?: string;
+  items?: Record<
+    string,
+    { value: number; observedAt: string; stale: boolean; source: string }
+  >;
 };
 
 type MarketPriceState = {
@@ -31,7 +38,13 @@ const MarketPriceContext = createContext<MarketPriceState>({
   error: null,
 });
 
-export function MarketPriceProvider({ children }: { children: ReactNode }) {
+export function MarketPriceProvider({
+  children,
+  tenantId,
+}: {
+  children: ReactNode;
+  tenantId?: string;
+}) {
   const [state, setState] = useState<MarketPriceState>({
     price: null,
     error: null,
@@ -41,10 +54,16 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
     let active = true;
     async function refreshPrice() {
       try {
-        const response = await fetch("/api/tgju", {
+        const response = await fetch(
+          `/api/tgju?${new URLSearchParams({
+            t: String(Date.now()),
+            ...(tenantId ? { tenant: tenantId } : {}),
+          })}`,
+          {
           cache: "no-store",
           signal: AbortSignal.timeout(15000),
-        });
+          },
+        );
         const result: unknown = await response.json();
         if (!response.ok) {
           const message =
@@ -69,6 +88,7 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
             globalEighteenKPrice: 0,
             bubblePercentage: 0,
             updatedAt: new Date().toISOString(),
+            reliable: false,
           };
           setState({
             price: fallbackPrice,
@@ -76,9 +96,9 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
               caughtError instanceof DOMException &&
               (caughtError.name === "TimeoutError" ||
                 caughtError.name === "AbortError")
-                ? "پاسخ سرور طول کشید. اتصال اینترنت خود را بررسی کنید یا VPN را روشن کنید."
+                ? "دریافت قیمت بازار به‌موقع انجام نشد؛ قیمت تازه تا لحظاتی دیگر دوباره دریافت می‌شود."
                 : caughtError instanceof TypeError
-                  ? "خطا در ارتباط با سرور. اتصال اینترنت خود را بررسی کنید یا VPN را روشن کنید."
+                  ? "ارتباط با سرویس قیمت برقرار نشد؛ تا دریافت قیمت معتبر معامله انجام ندهید."
                   : caughtError instanceof Error
                     ? caughtError.message
                     : "قیمت لحظه‌ای در دسترس نیست.",
@@ -90,13 +110,13 @@ export function MarketPriceProvider({ children }: { children: ReactNode }) {
     void refreshPrice();
     const intervalId = window.setInterval(
       () => void refreshPrice(),
-      5 * 60 * 1000,
+      30 * 1000,
     );
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [tenantId]);
 
   return (
     <MarketPriceContext.Provider value={state}>
@@ -142,6 +162,7 @@ function isMarketPrice(value: unknown): value is MarketPrice {
             Number.isFinite(candidate[key])),
       ) &&
       typeof candidate.updatedAt === "string"
+      && candidate.reliable === true
     );
   }
 

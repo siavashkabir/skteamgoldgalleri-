@@ -1,6 +1,22 @@
 import type { Metadata } from "next";
 import type { StorefrontStore } from "@/lib/storefront-types";
-import { isValidTenantDomain } from "@/lib/tenant-domain";
+function isValidTenantDomain(value: string): boolean {
+  const domain = value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, "")
+    .replace(/\.$/, "")
+    .replace(/^www\./, "");
+  return (
+    domain.length <= 253 &&
+    domain.includes(".") &&
+    domain.split(".").every((label) =>
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
+    )
+  );
+}
 
 export function storefrontOrigin(store: StorefrontStore): string | null {
   const domain = store.domain?.trim().toLowerCase();

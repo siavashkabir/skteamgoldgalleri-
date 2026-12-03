@@ -4,6 +4,9 @@ import { useActionState } from "react";
 import { saveStoreSettings } from "./actions";
 
 export type StoreSettings = {
+  enabledCurrencies: string[];
+  showHeaderWidget: boolean;
+  hasGold: boolean;
   instagramUrl: string;
   telegramUrl: string;
   whatsappUrl: string;
@@ -38,6 +41,39 @@ export default function StoreSettingsForm({
           شماره‌های تماس (هر شماره در یک خط)
           <textarea className={`${inputClass} min-h-24 py-3`} defaultValue={settings.phoneNumbers} maxLength={500} name="phone_numbers" rows={3} />
         </label>
+        <fieldset className="rounded-xl border border-white/[0.08] p-4 sm:col-span-2">
+          <legend className="px-2 text-sm">ویجت قیمت بازار</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              defaultChecked={settings.showHeaderWidget}
+              name="show_header_widget"
+              type="checkbox"
+            />
+            نمایش ویجت قیمت
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {[
+              ["USD", "دلار آمریکا"],
+              ["EUR", "یورو"],
+              ["AED", "درهم"],
+              ["TRY", "لیر"],
+              ["CNY", "یوان"],
+              ...(settings.hasGold
+                ? [["XAU", "انس"], ["18K", "طلای ۱۸ عیار"], ["BUBBLE", "حباب"]]
+                : []),
+            ].map(([id, label]) => (
+              <label className="flex items-center gap-2 text-xs" key={id}>
+                <input
+                  defaultChecked={settings.enabledCurrencies.includes(id)}
+                  name="enabled_currency"
+                  type="checkbox"
+                  value={id}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label className="block text-sm text-[#c5c1b6] sm:col-span-2">
           نشانی فروشگاه
           <textarea className={`${inputClass} min-h-20 py-3`} defaultValue={settings.addressText} maxLength={1000} name="address_text" rows={2} />

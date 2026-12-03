@@ -18,6 +18,7 @@ try {
     ["ai_persona_mode", "TEXT NOT NULL DEFAULT 'site'"],
     ["ai_allowed_topics", "TEXT NOT NULL DEFAULT ''"],
     ["ai_custom_prompt", "TEXT NOT NULL DEFAULT ''"],
+    ["ai_config", "TEXT NOT NULL DEFAULT '{}'"],
     ["updated_at", "TEXT NOT NULL DEFAULT ''"],
   ];
   for (const [name, definition] of additions) {
@@ -25,7 +26,7 @@ try {
       await client.execute(`ALTER TABLE tenants ADD COLUMN ${name} ${definition}`);
     }
   }
-  console.log("Verified AI persona tenant columns.");
+  console.log("Verified AI persona and content settings tenant columns.");
 } finally {
   await client.close();
 }

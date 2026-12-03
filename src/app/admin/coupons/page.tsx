@@ -5,7 +5,7 @@ import { deleteCoupon, saveCoupon } from "./actions";
 
 export default async function CouponsPage() {
   const context = await getTenantAdminContext();
-  if (context.role !== "super_admin" && !context.enabledModules.includes("coupons")) notFound();
+  if (!context.enabledModules.includes("coupons")) notFound();
   const result = await db.execute({
     sql:"SELECT id, code, type, value, expires_at, minimum_total, usage_limit, used_count, is_active FROM coupons WHERE tenant_id=? ORDER BY created_at DESC",
     args:[context.tenantId],

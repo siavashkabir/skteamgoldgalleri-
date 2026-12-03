@@ -651,7 +651,8 @@ test("map navigation prefers valid coordinates and never searches a raw map URL"
   ]) {
     const navigation = mapNavigation.getMapNavigation(url, "Tehran");
     assert.match(navigation.waze, /ll=35.7%2C51.4&navigate=yes/);
-    assert.match(navigation.neshan, /35.7%2C51.4/);
+    assert.match(navigation.neshan, /nshn\.ir\/\?lat=35\.7&lng=51\.4/);
+    assert.match(navigation.balad, /latitude=35\.7&longitude=51\.4/);
   }
   assert.match(mapNavigation.getMapNavigation("https://maps.app.goo.gl/example", "Tehran").waze, /q=Tehran/);
   assert.equal(mapNavigation.getMapNavigation("https://maps.app.goo.gl/example", null), null);

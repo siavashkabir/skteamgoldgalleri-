@@ -20,7 +20,7 @@ export default async function TenantStorefrontLayout({
   const categories = await getStorefrontCategories(store.id);
   await db.execute({
     sql:"INSERT INTO page_views (id, tenant_id, path) VALUES (?, ?, ?)",
-    args:[randomUUID(), store.id, `/${slug}`],
+    args:[randomUUID(), store.id, "/"],
   }).catch(() => undefined);
   return <StorefrontFrame categories={categories} store={store}>{children}</StorefrontFrame>;
 }

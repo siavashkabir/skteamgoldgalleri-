@@ -7,11 +7,13 @@ export default function AiGenerateButton({
   sourceNames = [],
   label = "تولید با هوش مصنوعی",
   instruction,
+  kind = "general",
 }: {
   targetName: string;
   sourceNames?: string[];
   label?: string;
   instruction: string;
+  kind?: "general" | "product" | "article" | "reel";
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +21,10 @@ export default function AiGenerateButton({
   async function generate(event: React.MouseEvent<HTMLButtonElement>) {
     const form = event.currentTarget.form;
     const target = form?.elements.namedItem(targetName);
-    if (!(target instanceof HTMLTextAreaElement)) {
+    if (
+      !(target instanceof HTMLTextAreaElement) &&
+      !(target instanceof HTMLInputElement)
+    ) {
       setError("فیلد مقصد پیدا نشد.");
       return;
     }
@@ -43,6 +48,7 @@ export default function AiGenerateButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: `${instruction}\nاطلاعات ورودی:\n${context || "اطلاعاتی وارد نشده است."}${target.value.trim() ? `\nمتن فعلی:\n${target.value.trim()}` : ""}`,
+          kind,
         }),
       });
       const data = (await response.json()) as { content?: string; error?: string };

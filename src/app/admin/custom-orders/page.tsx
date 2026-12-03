@@ -22,7 +22,7 @@ export default async function CustomOrdersPage() {
     sql: `SELECT co.id, co.image_url, co.description, co.contact_info,
                  co.status, co.created_at, p.full_name, p.id AS customer_id,
                  p.mobile
-          FROM custom_orders co
+          FROM tenant_custom_orders co
           JOIN profiles p ON p.id = co.customer_id AND p.tenant_id = co.tenant_id
           WHERE co.tenant_id = ?
           ORDER BY co.created_at DESC`,

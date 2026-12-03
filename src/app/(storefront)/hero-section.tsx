@@ -131,7 +131,7 @@ export default function HeroSection({
 
   return (
     <section
-      className="relative isolate overflow-hidden border-b border-white/[0.06] bg-[var(--color-bg)]"
+      className="relative isolate overflow-hidden border-b border-[var(--color-border)] bg-[var(--color-bg)]"
       ref={ref}
     >
       <motion.div
