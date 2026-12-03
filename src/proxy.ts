@@ -22,6 +22,21 @@ export async function proxy(request: NextRequest) {
   const customStoreSlug = isCustomDomain
     ? await resolveStoreSlug(request, host)
     : null;
+  const platformHost = normalizeTenantHost(
+    process.env.PLATFORM_HOSTNAME ?? "panel.skteam.ir",
+  );
+  const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
+  const knownRootRoutes = new Set([
+    "_next", "api", "login", "master-login", "register", "forgot-password",
+    "reset-password", "cart", "checkout", "wishlist", "contact",
+    "custom-order", "profile", "products", "admin", "master-admin",
+    "articles", "reels", "robots.txt", "sitemap.xml",
+  ]);
+  const isPlatformPreview =
+    host === platformHost &&
+    Boolean(firstSegment) &&
+    !knownRootRoutes.has(firstSegment) &&
+    /^[a-zA-Z0-9-]{1,120}$/.test(firstSegment);
   const isPlatformControlRoute =
     pathname === "/" ||
     pathname.startsWith("/api/") ||
@@ -38,6 +53,7 @@ export async function proxy(request: NextRequest) {
   if (
     process.env.NODE_ENV === "production" &&
     !customStoreSlug &&
+    !isPlatformPreview &&
     !isPlatformControlRoute
   ) {
     return new NextResponse("Not Found", { status: 404 });
@@ -69,9 +85,6 @@ export async function proxy(request: NextRequest) {
     pathname === "/master-admin" ||
     pathname === "/master-login" ||
     pathname.startsWith("/master-admin/");
-  const platformHost = normalizeTenantHost(
-    process.env.PLATFORM_HOSTNAME ?? "panel.skteam.ir",
-  );
   if (
     process.env.NODE_ENV === "production" &&
     isMasterAdminRoute &&
@@ -128,6 +141,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/admin/") ||
     pathname === "/master-admin" ||
     pathname.startsWith("/master-admin/");
+  const requiresSession = isAdminRoute || isPlatformPreview;
 
   let response = createResponse();
   const hasSupabaseSessionCookie = request.cookies
@@ -136,7 +150,10 @@ export async function proxy(request: NextRequest) {
       ({ name }) =>
         name.startsWith("sb-") && name.includes("-auth-token"),
     );
-  if (!isAdminRoute && !hasSupabaseSessionCookie) {
+  if (isPlatformPreview && !hasSupabaseSessionCookie) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+  if (!requiresSession && !hasSupabaseSessionCookie) {
     return response;
   }
 

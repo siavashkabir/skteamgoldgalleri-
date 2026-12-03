@@ -460,8 +460,7 @@ async function MasterAdminContent() {
                         <div className="flex justify-between gap-3"><dt className="text-[#858378]">وضعیت</dt><dd>{tenant.status === "active" ? "فعال" : tenant.status === "trial" ? "آزمایشی" : "تعلیق‌شده"}</dd></div>
                       </dl>
                       <div className="mt-4 grid grid-cols-2 gap-2">
-                        {tenant.domain ? (
-                          <a
+                        <a
                             className="rounded-lg border border-[#d6ad56]/30 px-2 py-2.5 text-center text-xs text-[#e2c16d]"
                             href={getTenantSiteUrl({
                               id: tenant.id,
@@ -473,12 +472,7 @@ async function MasterAdminContent() {
                             target="_blank"
                           >
                             مشاهده سایت
-                          </a>
-                        ) : (
-                          <span className="rounded-lg border border-white/10 px-2 py-2.5 text-center text-xs text-white/35">
-                            دامنه تنظیم نشده
-                          </span>
-                        )}
+                        </a>
                         <EditTenantDialog categories={businessCategories} tenant={tenant} />
                         <form action={impersonateTenant} className="col-span-2">
                           <input name="tenant_id" type="hidden" value={tenant.id} />
@@ -540,8 +534,7 @@ async function MasterAdminContent() {
                             {tenant.id.slice(0, 8)}
                           </td>
                           <td className="px-6 py-4">
-                            {tenant.domain ? (
-                              <a
+                            <a
                                 className="inline-flex whitespace-nowrap rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs font-medium text-[#e2c16d] transition hover:bg-[#d6ad56]/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2bf70]"
                                 href={getTenantSiteUrl({
                                   id: tenant.id,
@@ -553,10 +546,7 @@ async function MasterAdminContent() {
                                 target="_blank"
                               >
                                 مشاهده سایت
-                              </a>
-                            ) : (
-                              <span className="text-xs text-white/35">دامنه تنظیم نشده</span>
-                            )}
+                            </a>
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-2">

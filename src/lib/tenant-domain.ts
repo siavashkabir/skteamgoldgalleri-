@@ -23,6 +23,7 @@ export function isValidTenantDomain(value: string): boolean {
 }
 
 export function getTenantSiteUrl({
+  id,
   domain,
 }: {
   id: string;
@@ -34,5 +35,5 @@ export function getTenantSiteUrl({
   if (host && isValidTenantDomain(host)) {
     return `https://${host}`;
   }
-  return "";
+  return `/${encodeURIComponent(id)}`;
 }

@@ -110,7 +110,7 @@ export async function getMarketPrices(tenantId?: string): Promise<MarketPrices> 
   const local18k = items["18K"]?.value ?? 0;
   const global18k =
     ounce > 0 && dollar > 0
-      ? ((ounce * dollar * rialToToman * 18) / 24) / gramsPerTroyOunce
+      ? ((ounce * dollar * 18) / 24) / gramsPerTroyOunce
       : 0;
   const sale18k = local18k ? Math.max(local18k, global18k) : global18k;
   if (sale18k > 0) {
