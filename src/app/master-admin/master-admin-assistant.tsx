@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 type TenantOption = { id: string; name: string; domain: string | null };
 type Attachment = { path: string; url: string; name: string; contentType: string; size: number };
 type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: Attachment[] };
+type ChatTopic = { id: string; title: string; tenantId: string; generalChat: boolean; messages: ChatMessage[]; updatedAt: number };
 type Proposal = {
   tenant?: Record<string, unknown>;
   categories?: Array<Record<string, unknown>>;
@@ -20,7 +21,39 @@ type Props = {
 };
 
 const endpoint = "/api/master-admin/assistant";
+const topicsStorageKey = "master-admin-assistant-topics-v1";
 const acceptedMedia = "image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm";
+
+function normalizeTenantMention(value: string) {
+  return value
+    .toLocaleLowerCase("fa-IR")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/https?:\/\//g, "")
+    .replace(/^www\./, "")
+    .replace(/[ـ\s\u200c\u200f\u200e._-]+/g, "")
+    .replace(/[؟?!،,؛;:'"()\[\]{}<>]/g, "");
+}
+
+function findMentionedTenant(message: string, options: TenantOption[]) {
+  const normalizedMessage = normalizeTenantMention(message);
+  const matches = options
+    .map((tenant) => ({
+      tenant,
+      terms: [tenant.name, tenant.domain ?? ""]
+        .map(normalizeTenantMention)
+        .filter((term) => term.length >= 3 && normalizedMessage.includes(term)),
+    }))
+    .filter((entry) => entry.terms.length > 0)
+    .map((entry) => ({ ...entry, score: Math.max(...entry.terms.map((term) => term.length)) }));
+  if (!matches.length) return { tenant: null, ambiguous: false };
+  const longest = Math.max(...matches.map((entry) => entry.score));
+  const best = matches.filter((entry) => entry.score === longest);
+  return best.length === 1
+    ? { tenant: best[0].tenant, ambiguous: false }
+    : { tenant: null, ambiguous: true };
+}
 
 export default function MasterAdminAssistant({
   tenants = [],
@@ -30,6 +63,10 @@ export default function MasterAdminAssistant({
   compact = false,
 }: Props) {
   const [selectedTenantId, setSelectedTenantId] = useState(fixedTenantId ?? "");
+  const [generalChat, setGeneralChat] = useState(false);
+  const [topics, setTopics] = useState<ChatTopic[]>([]);
+  const [activeTopicId, setActiveTopicId] = useState("");
+  const [topicsReady, setTopicsReady] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -40,6 +77,54 @@ export default function MasterAdminAssistant({
   const [undoAvailable, setUndoAvailable] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (lockedTenant) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(topicsStorageKey) ?? "[]") as ChatTopic[];
+        if (Array.isArray(parsed) && parsed.length && parsed.every((topic) => topic && typeof topic.id === "string" && Array.isArray(topic.messages))) {
+          setTopics(parsed);
+          const active = parsed.find((topic) => topic.id === localStorage.getItem(`${topicsStorageKey}:active`)) ?? parsed[0];
+          setActiveTopicId(active.id);
+          setMessages(active.messages);
+          setSelectedTenantId(active.tenantId || "");
+          setGeneralChat(Boolean(active.generalChat));
+        } else {
+          const initial: ChatTopic = { id: crypto.randomUUID(), title: "موضوع جدید", tenantId: "", generalChat: false, messages: [], updatedAt: Date.now() };
+          setTopics([initial]);
+          setActiveTopicId(initial.id);
+        }
+      } catch {
+        localStorage.removeItem(topicsStorageKey);
+        const initial: ChatTopic = { id: crypto.randomUUID(), title: "موضوع جدید", tenantId: "", generalChat: false, messages: [], updatedAt: Date.now() };
+        setTopics([initial]);
+        setActiveTopicId(initial.id);
+      }
+      setTopicsReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [lockedTenant]);
+
+  useEffect(() => {
+    if (lockedTenant || !topicsReady || !activeTopicId) return;
+    const timer = window.setTimeout(() => {
+      setTopics((current) => current.map((topic) => topic.id === activeTopicId
+        ? { ...topic, tenantId: selectedTenantId, generalChat, messages: messages.map((message) => ({ role: message.role, content: message.content })), updatedAt: Date.now(), title: topic.title === "موضوع جدید" ? messages.find((message) => message.role === "user")?.content.slice(0, 42) || topic.title : topic.title }
+        : topic));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTopicId, generalChat, lockedTenant, messages, selectedTenantId, topicsReady]);
+
+  useEffect(() => {
+    if (lockedTenant || !topicsReady) return;
+    try {
+      localStorage.setItem(topicsStorageKey, JSON.stringify(topics));
+      localStorage.setItem(`${topicsStorageKey}:active`, activeTopicId);
+    } catch {
+      console.warn("Master Admin chat topics could not be saved in local storage.");
+    }
+  }, [activeTopicId, lockedTenant, topics, topicsReady]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -58,6 +143,20 @@ export default function MasterAdminAssistant({
   async function send() {
     const text = value.trim();
     if ((!text && !attachments.length) || pending) return;
+    let requestTenantId = selectedTenantId;
+    if (!requestTenantId && !lockedTenant && !generalChat && text) {
+      const match = findMentionedTenant(text, tenants);
+      if (match.tenant) {
+        requestTenantId = match.tenant.id;
+        setSelectedTenantId(requestTenantId);
+        setNotice(`فروشگاه «${match.tenant.name}» از روی نام صریح پیام انتخاب شد.`);
+      } else {
+        setError(match.ambiguous
+          ? "نام پیام با بیش از یک فروشگاه هم‌خوانی دارد؛ لطفاً فروشگاه هدف را از فهرست انتخاب کن."
+          : "برای بررسی یک فروشگاه، ابتدا آن را از فهرست انتخاب کن؛ برای پرسش‌های کلی، «گفت‌وگوی عمومی مستر» را انتخاب کن.");
+        return;
+      }
+    }
     const next = [...messages, { role: "user" as const, content: text, ...(attachments.length ? { attachments } : {}) }];
     setMessages(next);
     setValue("");
@@ -70,7 +169,7 @@ export default function MasterAdminAssistant({
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", tenantId: selectedTenantId || null, messages: next }),
+        body: JSON.stringify({ action: "chat", tenantId: requestTenantId || null, messages: next.slice(-12) }),
       });
       const data = await response.json() as { error?: string; message?: string; proposal?: Proposal | null };
       if (!response.ok || !data.message) throw new Error(data.error || "پاسخ دستیار دریافت نشد.");
@@ -81,6 +180,30 @@ export default function MasterAdminAssistant({
     } finally {
       setPending(false);
     }
+  }
+
+  function startNewTopic() {
+    const topic: ChatTopic = { id: crypto.randomUUID(), title: "موضوع جدید", tenantId: "", generalChat: false, messages: [], updatedAt: Date.now() };
+    setTopics((current) => [topic, ...current].slice(0, 30));
+    setActiveTopicId(topic.id);
+    setMessages([]);
+    setSelectedTenantId("");
+    setGeneralChat(false);
+    setAttachments([]);
+    setProposal(null);
+    setError("");
+    setNotice("");
+  }
+
+  function openTopic(topic: ChatTopic) {
+    setActiveTopicId(topic.id);
+    setMessages(topic.messages);
+    setSelectedTenantId(topic.tenantId || "");
+    setGeneralChat(Boolean(topic.generalChat));
+    setAttachments([]);
+    setProposal(null);
+    setError("");
+    setNotice("");
   }
 
   async function uploadFiles(files: FileList | null) {
@@ -167,36 +290,51 @@ export default function MasterAdminAssistant({
         <div>
           <h3 className="text-sm font-semibold text-[#e9e5db]">دستیار هوشمند مستر ادمین</h3>
           <p className="mt-1 text-xs leading-5 text-[#858378]">
-            {lockedTenant ? `گفتگو فقط درباره فروشگاه «${tenantName ?? "انتخاب‌شده"}» است.` : "یک فروشگاه را انتخاب کن تا دستیار فقط اطلاعات همان فروشگاه را بخواند و تغییر دهد."}
+            {lockedTenant ? `گفتگو فقط درباره فروشگاه «${tenantName ?? "انتخاب‌شده"}» است.` : "فروشگاه مشخص را برای بررسی انتخاب کن یا حالت عمومی را برای پرسش‌های سامانه به کار ببر."}
           </p>
         </div>
-        {undoAvailable && selectedTenantId ? (
-          <button className="rounded-lg border border-amber-300/30 px-3 py-2 text-xs text-amber-200 hover:bg-amber-300/[0.08] disabled:opacity-50" disabled={pending} onClick={() => void undo()} type="button">
-            ↶ برگرداندن آخرین تغییر AI
-          </button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {!lockedTenant ? <button className="rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs text-[#e2c16d] hover:bg-[#d6ad56]/[0.08]" onClick={startNewTopic} type="button">＋ موضوع جدید</button> : null}
+          {undoAvailable && selectedTenantId ? (
+            <button className="rounded-lg border border-amber-300/30 px-3 py-2 text-xs text-amber-200 hover:bg-amber-300/[0.08] disabled:opacity-50" disabled={pending} onClick={() => void undo()} type="button">
+              ↶ برگرداندن آخرین تغییر AI
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {!lockedTenant ? (
+        <>
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1" aria-label="موضوع‌های ذخیره‌شده">
+          {topics.map((topic) => (
+            <button className={`max-w-48 shrink-0 truncate rounded-lg border px-3 py-2 text-xs ${topic.id === activeTopicId ? "border-[#d6ad56]/40 bg-[#d6ad56]/[0.08] text-[#e2c16d]" : "border-white/[0.08] text-[#aaa79b] hover:bg-white/[0.04]"}`} key={topic.id} onClick={() => openTopic(topic)} type="button" title={topic.title}>
+              {topic.title}{topic.tenantId ? ` · ${tenants.find((tenant) => tenant.id === topic.tenantId)?.name ?? "فروشگاه"}` : topic.generalChat ? " · عمومی" : ""}
+            </button>
+          ))}
+        </div>
         <label className="mb-4 block text-xs text-[#c5c1b6]">
-          فروشگاه هدف
+          نوع گفتگو / فروشگاه هدف
           <select
             className="mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60"
             onChange={(event) => {
-              setSelectedTenantId(event.target.value);
+              const nextTarget = event.target.value;
+              setSelectedTenantId(nextTarget === "__choose__" ? "" : nextTarget);
+              setGeneralChat(nextTarget === "");
               setMessages([]);
               setProposal(null);
               setAttachments([]);
               setNotice("");
             }}
-            value={selectedTenantId}
+            value={selectedTenantId || (generalChat ? "" : "__choose__")}
           >
-            <option value="">گفت‌وگوی عمومی مستر (بدون اعمال تغییر)</option>
+            <option disabled value="__choose__">— انتخاب نوع گفتگو —</option>
+            <option value="">گفت‌وگوی عمومی مستر (پرسش درباره سامانه و موضوعات کلی)</option>
             {tenants.map((tenant) => (
               <option key={tenant.id} value={tenant.id}>{tenant.name}{tenant.domain ? ` — ${tenant.domain}` : ""}</option>
             ))}
           </select>
         </label>
+        </>
       ) : null}
 
       <div className={`mb-3 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#10100f] p-3 ${compact ? "h-64" : "h-80"}`} aria-live="polite">
@@ -204,7 +342,9 @@ export default function MasterAdminAssistant({
           <p className="rounded-lg bg-white/[0.035] p-3 text-sm leading-6 text-[#969387]">
             {selectedTenantId
               ? `سلام؛ برای «${title}» چه تغییری لازم است؟ مثلاً متن ویترین، رنگ پوسته، دسته‌بندی یا توضیحات یک محصول.`
-              : "برای گفتگو درباره یک فروشگاه، ابتدا فروشگاه هدف را انتخاب کن. دستورهای ثابت و شخصیت این دستیار در بخش تنظیمات AI مستر ذخیره می‌شود."}
+              : generalChat
+                ? "گفت‌وگوی عمومی مستر فعال است؛ درباره سامانه، پنل، امکانات یا موضوعات کلی سؤال کن. در این حالت داده فروشگاه مشخصی خوانده نمی‌شود و تغییر فروشگاه پیشنهاد یا اعمال نخواهد شد."
+                : "برای بررسی فروشگاه، آن را از فهرست انتخاب کن؛ برای پرسش‌های کلی، «گفت‌وگوی عمومی مستر» را برگزین. دستورهای ثابت و شخصیت این دستیار در بخش تنظیمات AI مستر ذخیره می‌شود."}
           </p>
         ) : null}
         <div className="space-y-3">
@@ -261,7 +401,7 @@ export default function MasterAdminAssistant({
               void send();
             }
           }}
-          placeholder={selectedTenantId ? "دستور تغییر را بنویس… (Enter برای ارسال)" : "برای اعمال تغییر ابتدا فروشگاه را انتخاب کن…"}
+          placeholder={selectedTenantId ? "دستور تغییر را بنویس… (Enter برای ارسال)" : generalChat ? "پرسش عمومی‌ات را بنویس… (Enter برای ارسال)" : "نوع گفتگو را انتخاب کن…"}
           rows={2}
           value={value}
         />
