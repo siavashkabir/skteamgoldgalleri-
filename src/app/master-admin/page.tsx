@@ -227,6 +227,13 @@ async function MasterAdminContent() {
               <StoreIcon />
               فروشگاه‌ها
             </a>
+            <a
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
+              href="#central-ai-settings"
+            >
+              ◈
+              تنظیمات هوش مصنوعی
+            </a>
             <Link
               className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
               href="/master-admin/tools"
@@ -352,6 +359,70 @@ async function MasterAdminContent() {
               </article>
             </section>
 
+            <section
+              aria-labelledby="central-ai-settings-heading"
+              className="mb-8 overflow-hidden rounded-2xl border border-[#d6ad56]/20 bg-[#171716]"
+              id="central-ai-settings"
+            >
+              <details>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-5 transition hover:bg-white/[0.02] sm:px-6 [&::-webkit-details-marker]:hidden">
+                  <span>
+                    <span className="block text-base font-semibold" id="central-ai-settings-heading">
+                      تنظیمات هوش مصنوعی پنل مرکزی
+                    </span>
+                    <span className="mt-1.5 block text-xs text-[#858378]">
+                      کلید و مدل‌های سراسری، به‌همراه شخصیت و دستورهای دستیار؛ این بخش را برای خلوت‌ماندن صفحه می‌توان باز و بسته کرد.
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-[#e2c16d]">
+                    باز کردن تنظیمات
+                  </span>
+                </summary>
+                <div className="space-y-7 border-t border-white/[0.07] p-5 sm:p-6">
+                  <section aria-labelledby="platform-ai-settings-heading">
+                    <div className="mb-3">
+                      <h2 className="text-sm font-semibold" id="platform-ai-settings-heading">
+                        اتصال و مدل‌های APInex
+                      </h2>
+                      <p className="mt-1 text-xs text-[#858378]">
+                        یک کلید مشترک برای همه فروشگاه‌ها؛ جست‌وجو و انتخاب مدل برای هر کاربرد جداگانه
+                      </p>
+                    </div>
+                    <PlatformAiSettingsForm
+                      baseUrl={
+                        platformAiProvider.hasKey
+                          ? platformAiProvider.baseUrl
+                          : "https://api.apinex.bond/v1"
+                      }
+                      enabled={platformAiProvider.enabled}
+                      hasKey={platformAiProvider.hasKey}
+                      mediaModel={platformAiProvider.mediaModel}
+                      model={
+                        platformAiProvider.hasKey
+                          ? platformAiProvider.model
+                          : APINEX_AUTO_MODEL
+                      }
+                      codingModel={platformAiProvider.codingModel}
+                    />
+                  </section>
+                  <section aria-labelledby="master-ai-heading">
+                    <div className="mb-3">
+                      <h2 className="text-sm font-semibold" id="master-ai-heading">
+                        شخصیت و وظایف دستیار مستر
+                      </h2>
+                      <p className="mt-1 text-xs text-[#858378]">
+                        دستورهای مستقل دستیار مرکزی؛ دستیار فقط روی فروشگاه انتخاب‌شده کار می‌کند.
+                      </p>
+                    </div>
+                    <MasterAiSettingsForm
+                      settings={masterAiSettings}
+                      testModel={platformAiProvider.hasKey ? platformAiProvider.model : APINEX_AUTO_MODEL}
+                    />
+                  </section>
+                </div>
+              </details>
+            </section>
+
             <section aria-labelledby="global-banner-heading">
               <h2 className="mb-3 text-base font-semibold" id="global-banner-heading">
                 بنر سراسری فروشگاه‌ها
@@ -369,48 +440,18 @@ async function MasterAdminContent() {
               />
             </section>
 
-            <section aria-labelledby="platform-ai-settings-heading">
+            <section aria-labelledby="master-assistant-heading" className="mb-8">
               <div className="mb-3">
-                <h2 className="text-base font-semibold" id="platform-ai-settings-heading">
-                  هوش مصنوعی سراسری با APInex
+                <h2 className="text-base font-semibold" id="master-assistant-heading">
+                  گفت‌وگو با دستیار پنل مرکزی
                 </h2>
                 <p className="mt-1 text-xs text-[#858378]">
-                  یک کلید مشترک برای همه فروشگاه‌ها؛ بدون نیاز به کلید جداگانه در هر فروشگاه
+                  دستیار فقط روی فروشگاه انتخاب‌شده کار می‌کند؛ پیش‌نمایش و تأیید پیش از اعمال تغییر لازم است.
                 </p>
               </div>
-              <PlatformAiSettingsForm
-                baseUrl={
-                  platformAiProvider.hasKey
-                    ? platformAiProvider.baseUrl
-                    : "https://api.apinex.bond/v1"
-                }
-                enabled={platformAiProvider.enabled}
-                hasKey={platformAiProvider.hasKey}
-                mediaModel={platformAiProvider.mediaModel}
-                model={
-                  platformAiProvider.hasKey
-                    ? platformAiProvider.model
-                    : APINEX_AUTO_MODEL
-                }
-                codingModel={platformAiProvider.codingModel}
+              <MasterAdminAssistant
+                tenants={tenants.map(({ id, name, domain, themeSettings }) => ({ id, name, domain, themeSettings }))}
               />
-            </section>
-
-            <section aria-labelledby="master-ai-heading" className="mb-8">
-              <div className="mb-3">
-                <h2 className="text-base font-semibold" id="master-ai-heading">
-                  دستیار هوشمند پنل مرکزی
-                </h2>
-                <p className="mt-1 text-xs text-[#858378]">
-                  شخصیت و دستورهای مستقل مستر را تنظیم کن؛ دستیار فقط روی فروشگاه انتخاب‌شده کار می‌کند.
-                </p>
-              </div>
-              <MasterAiSettingsForm settings={masterAiSettings} />
-              <div className="mt-4">
-                <MasterAdminAssistant
-                  tenants={tenants.map(({ id, name, domain }) => ({ id, name, domain }))}
-                />
-              </div>
             </section>
 
             <section aria-labelledby="master-tools-heading" className="mb-8">

@@ -249,6 +249,7 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                     lockedTenant
                     tenantId={tenant.id}
                     tenantName={tenant.name}
+                    baseTheme={tenant.themeSettings}
                   />
                 </div>
 

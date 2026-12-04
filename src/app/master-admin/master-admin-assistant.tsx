@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_THEME_SETTINGS, isThemeColor, type ThemeSettings } from "@/lib/theme-settings";
 
-type TenantOption = { id: string; name: string; domain: string | null };
+type TenantOption = { id: string; name: string; domain: string | null; themeSettings?: ThemeSettings };
 type Attachment = { path: string; url: string; name: string; contentType: string; size: number };
 type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: Attachment[] };
 type ChatTopic = { id: string; title: string; tenantId: string; generalChat: boolean; messages: ChatMessage[]; updatedAt: number };
@@ -16,6 +17,7 @@ type Props = {
   tenants?: TenantOption[];
   tenantId?: string;
   tenantName?: string;
+  baseTheme?: ThemeSettings;
   lockedTenant?: boolean;
   compact?: boolean;
 };
@@ -59,6 +61,7 @@ export default function MasterAdminAssistant({
   tenants = [],
   tenantId: fixedTenantId,
   tenantName,
+  baseTheme,
   lockedTenant = Boolean(fixedTenantId),
   compact = false,
 }: Props) {
@@ -206,6 +209,31 @@ export default function MasterAdminAssistant({
     setNotice("");
   }
 
+  function deleteActiveTopic() {
+    const current = topics.find((topic) => topic.id === activeTopicId);
+    if (!current || !window.confirm(`موضوع «${current.title}» حذف شود؟ این کار قابل بازگشت نیست.`)) return;
+    const remaining = topics.filter((topic) => topic.id !== current.id);
+    const next = remaining[0] ?? {
+      id: crypto.randomUUID(),
+      title: "موضوع جدید",
+      tenantId: "",
+      generalChat: false,
+      messages: [],
+      updatedAt: Date.now(),
+    };
+    setTopics(remaining.length ? remaining : [next]);
+    if (current.id === activeTopicId) {
+      setActiveTopicId(next.id);
+      setMessages(next.messages);
+      setSelectedTenantId(next.tenantId || "");
+      setGeneralChat(Boolean(next.generalChat));
+      setAttachments([]);
+      setProposal(null);
+      setError("");
+      setNotice("");
+    }
+  }
+
   async function uploadFiles(files: FileList | null) {
     if (!files?.length || pending) return;
     if (!selectedTenantId) {
@@ -282,6 +310,7 @@ export default function MasterAdminAssistant({
   }
 
   const currentTenant = tenants.find((tenant) => tenant.id === selectedTenantId);
+  const activeTopic = topics.find((topic) => topic.id === activeTopicId);
   const title = tenantName ?? currentTenant?.name ?? "همه فروشگاه‌های ثبت‌شده";
 
   return (
@@ -305,12 +334,36 @@ export default function MasterAdminAssistant({
 
       {!lockedTenant ? (
         <>
-        <div className="mb-3 flex gap-2 overflow-x-auto pb-1" aria-label="موضوع‌های ذخیره‌شده">
-          {topics.map((topic) => (
-            <button className={`max-w-48 shrink-0 truncate rounded-lg border px-3 py-2 text-xs ${topic.id === activeTopicId ? "border-[#d6ad56]/40 bg-[#d6ad56]/[0.08] text-[#e2c16d]" : "border-white/[0.08] text-[#aaa79b] hover:bg-white/[0.04]"}`} key={topic.id} onClick={() => openTopic(topic)} type="button" title={topic.title}>
-              {topic.title}{topic.tenantId ? ` · ${tenants.find((tenant) => tenant.id === topic.tenantId)?.name ?? "فروشگاه"}` : topic.generalChat ? " · عمومی" : ""}
+        <div className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" aria-label="موضوع‌های ذخیره‌شده">
+          <label className="min-w-0 text-xs text-[#c5c1b6]">
+            موضوع‌ها ({topics.length.toLocaleString("fa-IR")})
+            <select
+              aria-label="انتخاب موضوع گفت‌وگو"
+              className="mt-1.5 h-9 w-full rounded-lg border border-white/[0.09] bg-[#10100f] px-2.5 text-xs text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60"
+              onChange={(event) => {
+                const topic = topics.find((item) => item.id === event.target.value);
+                if (topic) openTopic(topic);
+              }}
+              value={activeTopicId}
+            >
+              {topics.map((topic) => (
+                <option key={topic.id} value={topic.id}>
+                  {topic.title}{topic.tenantId ? ` · ${tenants.find((tenant) => tenant.id === topic.tenantId)?.name ?? "فروشگاه"}` : topic.generalChat ? " · عمومی" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-end gap-2">
+            <button
+              aria-label={`حذف موضوع «${activeTopic?.title ?? "جاری"}»`}
+              className="h-9 rounded-lg border border-red-300/20 px-3 text-xs text-red-200 hover:bg-red-300/[0.08] disabled:opacity-40"
+              disabled={!activeTopic || pending}
+              onClick={deleteActiveTopic}
+              type="button"
+            >
+              حذف موضوع
             </button>
-          ))}
+          </div>
         </div>
         <label className="mb-4 block text-xs text-[#c5c1b6]">
           نوع گفتگو / فروشگاه هدف
@@ -373,7 +426,7 @@ export default function MasterAdminAssistant({
             <p className="text-xs font-semibold text-[#e2c16d]">پیش‌نمایش تغییرهای پیشنهادی</p>
             <span className="text-[10px] text-[#969387]">هیچ‌چیز تا تأیید تو ذخیره نمی‌شود.</span>
           </div>
-          <ProposalPreview proposal={proposal} />
+          <ProposalPreview proposal={proposal} baseTheme={baseTheme ?? currentTenant?.themeSettings} />
           <button className="mt-3 h-10 rounded-lg bg-[#d6ad56] px-4 text-xs font-semibold text-[#211a0d] disabled:opacity-50" disabled={pending || !selectedTenantId} onClick={() => void apply()} type="button">
             {pending ? "در حال اعمال…" : "تأیید و اعمال این تغییرها"}
           </button>
@@ -416,7 +469,7 @@ export default function MasterAdminAssistant({
   );
 }
 
-function ProposalPreview({ proposal }: { proposal: Proposal }) {
+function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseTheme?: ThemeSettings }) {
   const labels: Record<string, string> = {
     name: "نام فروشگاه",
     description: "توضیحات فروشگاه",
@@ -425,21 +478,83 @@ function ProposalPreview({ proposal }: { proposal: Proposal }) {
     businessType: "نوع کسب‌وکار",
     templateId: "قالب",
     theme: "رنگ و پوسته",
+    primary: "رنگ اصلی",
+    background: "پس‌زمینه",
+    text: "متن",
+    accent: "رنگ تأکیدی",
+    card: "کارت",
+    surface: "سطح",
+    muted: "متن کم‌رنگ",
+    border: "حاشیه",
     categories: "دسته‌بندی‌ها",
     products: "محصولات",
   };
+  const [copied, setCopied] = useState(false);
   const count = Object.keys(proposal.tenant ?? {}).length + (proposal.categories?.length ?? 0) + (proposal.products?.length ?? 0);
+  const rawTheme = proposal.tenant?.theme;
+  const themePatch = rawTheme && typeof rawTheme === "object" && !Array.isArray(rawTheme)
+    ? rawTheme as Record<string, unknown>
+    : {};
+  const color = (key: keyof Pick<ThemeSettings, "primary" | "background" | "text" | "accent" | "card" | "surface" | "muted" | "border">) => {
+    const proposed = themePatch[key];
+    if (typeof proposed === "string" && isThemeColor(proposed)) return proposed;
+    const existing = baseTheme?.[key] ?? DEFAULT_THEME_SETTINGS[key];
+    return isThemeColor(existing) ? existing : DEFAULT_THEME_SETTINGS[key];
+  };
+  const palette = {
+    primary: color("primary"), background: color("background"), text: color("text"),
+    accent: color("accent"), card: color("card"), surface: color("surface"),
+    muted: color("muted"), border: color("border"),
+  };
+  const themeChange = Object.keys(themePatch).length > 0;
+
   return (
-    <div className="mt-3 space-y-2 text-xs text-[#c5c1b6]">
-      {proposal.tenant ? Object.entries(proposal.tenant).map(([key, value]) => (
-        <p className="rounded-lg bg-black/20 px-3 py-2" key={key}>
-          <span className="font-semibold text-[#e2c16d]">{labels[key] ?? key}:</span> {formatValue(value)}
-        </p>
-      )) : null}
-      {proposal.categories?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.categories.length.toLocaleString("fa-IR")} تغییر در دسته‌بندی‌ها</p> : null}
-      {proposal.products?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.products.length.toLocaleString("fa-IR")} تغییر در محصولات</p> : null}
-      {!count ? <p>پیشنهادی برای نمایش وجود ندارد.</p> : null}
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-black/25 p-3 text-[10px] leading-5 text-[#aaa79b]" dir="auto">{JSON.stringify(proposal, null, 2)}</pre>
+    <div className="mt-3 rounded-xl border border-white/[0.08] bg-[#111110] p-3 text-xs text-[#c5c1b6]">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="font-medium text-[#e2c16d]">{themeChange ? "پیش‌نمایش دیداری رنگ‌های پیشنهادی" : "خلاصهٔ تغییرهای پیشنهادی"}</p>
+        <button className="shrink-0 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#c5c1b6] hover:bg-white/[0.05]" onClick={() => {
+          void navigator.clipboard.writeText(JSON.stringify(proposal, null, 2)).then(() => setCopied(true)).catch(() => setCopied(false));
+        }} type="button">{copied ? "کپی شد" : "کپی جزئیات"}</button>
+      </div>
+
+      <div className="max-h-[min(58vh,480px)] space-y-3 overflow-y-auto overscroll-contain pr-1">
+        {themeChange ? (
+          <div className="overflow-hidden rounded-xl border shadow-sm" style={{ backgroundColor: palette.background, borderColor: palette.border, color: palette.text }}>
+            <div className="flex items-center justify-between border-b px-3 py-2" style={{ backgroundColor: palette.surface, borderColor: palette.border }}>
+              <span className="font-semibold" style={{ color: palette.primary }}>{proposal.tenant?.name && typeof proposal.tenant.name === "string" ? proposal.tenant.name : "نام فروشگاه"}</span>
+              <div className="flex gap-3 text-[9px]" style={{ color: palette.muted }}><span>خانه</span><span>خدمات</span><span>تماس</span></div>
+            </div>
+            <div className="space-y-3 p-3">
+              <div className="rounded-lg border p-3" style={{ backgroundColor: palette.card, borderColor: palette.border }}>
+                <p className="mb-1 text-[9px]" style={{ color: palette.accent }}>پیش‌نمایش ویترین</p>
+                <p className="text-sm font-bold">رنگ تازه، تجربه‌ای آرام‌تر</p>
+                <p className="mt-1 text-[10px] leading-5" style={{ color: palette.muted }}>این ماکت نمونه، ترکیب رنگ پس‌زمینه، کارت‌ها و دکمه‌ها را نشان می‌دهد.</p>
+                <button className="mt-2 rounded-md px-3 py-1.5 text-[9px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.background }}>مشاهده خدمات</button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {["خدمات تخصصی", "رزرو مشاوره"].map((item) => <div className="rounded-lg border p-2 text-[9px]" key={item} style={{ backgroundColor: palette.surface, borderColor: palette.border }}>{item}<span className="mt-1 block" style={{ color: palette.muted }}>نمونهٔ کارت سایت</span></div>)}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {Object.entries(proposal.tenant ?? {}).filter(([key]) => key !== "theme").map(([key, value]) => (
+          <div className="max-h-24 overflow-y-auto break-words rounded-lg bg-black/20 px-3 py-2 leading-5" key={key}>
+            <span className="font-semibold text-[#e2c16d]">{labels[key] ?? key}:</span> {formatValue(value)}
+          </div>
+        ))}
+        {proposal.categories?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.categories.length.toLocaleString("fa-IR")} تغییر در دسته‌بندی‌ها</p> : null}
+        {proposal.products?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.products.length.toLocaleString("fa-IR")} تغییر در محصولات</p> : null}
+        {!count ? <p>پیشنهادی برای نمایش وجود ندارد.</p> : null}
+        {themeChange ? <div className="flex flex-wrap gap-2" aria-label="رنگ‌های پیشنهادی">
+          {(["primary", "background", "text", "accent", "card", "surface"] as const).map((key) => (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2 py-1 text-[9px]" key={key}>
+              <span className="h-3 w-3 rounded-full border border-white/20" style={{ backgroundColor: palette[key] }} />{labels[key]}: {palette[key]}
+            </span>
+          ))}
+        </div> : null}
+        <p className="text-[10px] leading-5 text-[#969387]">این پیش‌نمایش ماکت دیداری است؛ شکل نهایی بسته به قالب و اجزای واقعی فروشگاه کمی تفاوت دارد.</p>
+      </div>
     </div>
   );
 }

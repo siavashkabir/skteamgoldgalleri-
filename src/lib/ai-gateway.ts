@@ -369,6 +369,156 @@ export async function listProviderModels(config: AiProviderConfig) {
   return listApinexModels(config);
 }
 
+export async function listProviderModelCatalog(config: AiProviderConfig): Promise<{
+  models: string[];
+  freeModels: string[];
+  mediaModels: string[];
+  codingModels: string[];
+  recommendedMediaModel?: string;
+  recommendedCodingModel?: string;
+  recommendedFreeMediaModel?: string;
+  recommendedFreeCodingModel?: string;
+}> {
+  if (!isApinexProvider(config)) return { models: [], freeModels: [], mediaModels: [], codingModels: [] };
+  let tokenModels: string[] = [];
+  let tokenModelError = "";
+  try {
+    const response = await fetch(`${config.baseUrl.replace(/\/+$/, "")}/models`, {
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.ok) {
+      const payload = (await response.json()) as { data?: Array<{ id?: unknown }> };
+      tokenModels = (payload.data ?? [])
+        .map((model) => model.id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0);
+    } else {
+      tokenModelError = `فهرست مدل‌های قابل‌دسترسی با این کلید دریافت نشد (${response.status}).`;
+    }
+  } catch {
+    tokenModelError = "دسترسی به فهرست مدل‌های کلید API برقرار نشد.";
+  }
+
+  let response: Response | null = null;
+  try {
+    response = await fetch("https://apinex.bond/api/public/models", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    response = null;
+  }
+  if (response?.ok) {
+    const payload = (await response.json()) as {
+      models?: Array<{
+        id?: unknown;
+        health?: unknown;
+        supportsVision?: unknown;
+        supportsTools?: unknown;
+        contextWindow?: unknown;
+        allowFree?: unknown;
+        dollarsPer1M?: unknown;
+      }>;
+    };
+    const available = (payload.models ?? [])
+      .filter((model) => typeof model.id === "string" && model.health !== "down")
+      .filter((model) => !tokenModels.length || tokenModels.includes(model.id as string))
+      .sort((left, right) =>
+        Number(Boolean(right.supportsTools)) - Number(Boolean(left.supportsTools)) ||
+        Number(Boolean(right.supportsVision)) - Number(Boolean(left.supportsVision)) ||
+        modelContextSize(right.contextWindow) - modelContextSize(left.contextWindow),
+      );
+    const knownIds = new Set(available.map((model) => model.id as string));
+    const models = [
+      ...available.map((model) => model.id as string),
+      ...tokenModels.filter((id) => !knownIds.has(id)),
+    ];
+    if (models.length) {
+      return {
+        models,
+        mediaModels: available.filter((model) => model.supportsVision === true).map((model) => model.id as string),
+        codingModels: available.filter((model) => model.supportsTools === true).map((model) => model.id as string),
+        freeModels: [
+          ...available
+            .filter((model) => model.allowFree === true && model.dollarsPer1M === 0)
+            .map((model) => model.id as string),
+          ...tokenModels.filter((id) => id.startsWith("free/") && !available.some((model) => model.id === id)),
+        ],
+        recommendedMediaModel: available.find((model) => model.supportsVision === true)?.id as string | undefined,
+        recommendedCodingModel: available.find((model) => model.supportsTools === true)?.id as string | undefined,
+        recommendedFreeMediaModel: available.find((model) => model.supportsVision === true && model.allowFree === true && model.dollarsPer1M === 0)?.id as string | undefined,
+        recommendedFreeCodingModel: available.find((model) => model.supportsTools === true && model.allowFree === true && model.dollarsPer1M === 0)?.id as string | undefined,
+      };
+    }
+  }
+  if (tokenModels.length) {
+    const freeModels = tokenModels.filter((id) => id.startsWith("free/"));
+    return { models: tokenModels, freeModels, mediaModels: tokenModels, codingModels: tokenModels };
+  }
+  if (tokenModelError) throw new Error(tokenModelError);
+  return { models: [], freeModels: [], mediaModels: [], codingModels: [] };
+}
+
+export async function detectProviderTemperatureLimit(provider: AiProviderConfig) {
+  let model = provider.model;
+  if (model === APINEX_AUTO_MODEL) {
+    const catalog = await listProviderModelCatalog(provider);
+    model = catalog.models.find((id) => id.startsWith("free/")) ?? catalog.models[0] ?? "";
+  }
+  if (!model) {
+    throw new Error("مدل واقعی برای آزمون پیدا نشد؛ ابتدا کلید و فهرست مدل‌ها را تنظیم کنید.");
+  }
+
+  async function acceptsTemperature(value: number) {
+    const response = await fetch(`${provider.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(12_000),
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: "Reply with one character only." }],
+        temperature: value,
+        max_tokens: 1,
+      }),
+    });
+    if (response.ok) return true;
+    const payload = await response.json().catch(() => null) as { error?: { message?: string } | string; message?: string } | null;
+    const detail = typeof payload?.error === "string"
+      ? payload.error
+      : payload?.error?.message ?? payload?.message ?? "خطای نامشخص ارائه‌دهنده";
+    if ((response.status === 400 || response.status === 422) && /temperature/i.test(detail)) {
+      return false;
+    }
+    throw new Error(`تشخیص سقف با مدل ${model} انجام نشد (${response.status}): ${detail}`);
+  }
+
+  if (!(await acceptsTemperature(0))) {
+    throw new Error("مدل یا ارائه‌دهنده حتی دمای ۰ را هم نپذیرفت؛ سقف قابل تشخیص نیست.");
+  }
+  if (await acceptsTemperature(2)) return { limit: 2, model };
+
+  let accepted = 0;
+  let rejected = 20;
+  while (rejected - accepted > 1) {
+    const midpoint = Math.floor((accepted + rejected) / 2);
+    if (await acceptsTemperature(midpoint / 10)) accepted = midpoint;
+    else rejected = midpoint;
+  }
+  return { limit: accepted / 10, model };
+}
+
+function modelContextSize(value: unknown) {
+  const text = typeof value === "string" ? value.toUpperCase() : "";
+  const number = Number.parseFloat(text);
+  if (!Number.isFinite(number)) return 0;
+  return text.endsWith("M") ? number * 1_000_000 : text.endsWith("K") ? number * 1_000 : number;
+}
+
 export async function getProviderForPing(
   tenantId: string,
   providerId: AiProviderId,

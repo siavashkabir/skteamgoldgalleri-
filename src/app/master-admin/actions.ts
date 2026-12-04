@@ -32,8 +32,9 @@ import {
 import {
   PROVIDER_DEFAULTS,
   getPlatformProviderForPing,
+  detectProviderTemperatureLimit,
   getProviderForPing,
-  listProviderModels,
+  listProviderModelCatalog,
   pingProvider,
   recordProviderPing,
   savePlatformAiProvider,
@@ -648,6 +649,7 @@ export async function saveMasterAiSettings(
   const personality = readText(formData, "master_ai_personality");
   const instructions = readText(formData, "master_ai_instructions");
   const temperature = Number(readText(formData, "master_ai_temperature"));
+  const temperatureLimit = Number(readText(formData, "master_ai_temperature_limit"));
   const maxTokens = Number(readText(formData, "master_ai_max_tokens"));
   const selectedCapabilities = formData
     .getAll("master_ai_capability")
@@ -656,7 +658,8 @@ export async function saveMasterAiSettings(
   if (
     !assistantName || assistantName.length > 80 ||
     personality.length > 2000 || instructions.length > 8000 ||
-    !Number.isFinite(temperature) || temperature < 0 || temperature > 1 ||
+    !Number.isFinite(temperatureLimit) || temperatureLimit < 0 || temperatureLimit > 2 ||
+    !Number.isFinite(temperature) || temperature < 0 || temperature > temperatureLimit ||
     !Number.isInteger(maxTokens) || maxTokens < 300 || maxTokens > 4000 ||
     selectedCapabilities.some(
       (item) => !(MASTER_AI_CAPABILITIES as readonly string[]).includes(item),
@@ -672,6 +675,7 @@ export async function saveMasterAiSettings(
     instructions,
     capabilities: selectedCapabilities,
     temperature,
+    temperatureLimit,
     maxTokens,
   });
   await db.execute({
@@ -717,18 +721,45 @@ export async function pingPlatformAiProvider(input: {
 export async function listPlatformAiModels(input: {
   apiKey: string;
   baseUrl: string;
-}): Promise<{ models: string[]; error?: string }> {
+}): Promise<{ models: string[]; freeModels?: string[]; mediaModels?: string[]; codingModels?: string[]; recommendedMediaModel?: string; recommendedCodingModel?: string; recommendedFreeMediaModel?: string; recommendedFreeCodingModel?: string; error?: string }> {
   await getSuperAdminContext();
   try {
     const config = await getPlatformProviderForPing("custom", input);
-    return { models: await listProviderModels(config) };
+    return await listProviderModelCatalog(config);
   } catch (error) {
     return {
       models: [],
+      freeModels: [],
+      mediaModels: [],
+      codingModels: [],
       error:
         error instanceof Error
           ? error.message
           : "دریافت مدل‌های APInex ناموفق بود.",
+    };
+  }
+}
+
+export async function detectPlatformTemperatureLimit(input: {
+  model: string;
+}): Promise<{ ok: boolean; limit?: number; model?: string; message: string }> {
+  await getSuperAdminContext();
+  try {
+    if (typeof input.model !== "string" || input.model.length > 200) {
+      throw new Error("شناسهٔ مدل برای تشخیص معتبر نیست.");
+    }
+    const provider = await getPlatformProviderForPing("custom", { model: input.model });
+    const result = await detectProviderTemperatureLimit(provider);
+    return {
+      ok: true,
+      limit: result.limit,
+      model: result.model,
+      message: `سقف پذیرفته‌شده برای مدل ${result.model}: ${result.limit.toFixed(1)}. سقف تا گام ۰٫۱ آزموده شد.`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "تشخیص سقف دما ناموفق بود.",
     };
   }
 }

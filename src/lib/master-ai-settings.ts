@@ -21,6 +21,7 @@ export type MasterAiSettings = {
   instructions: string;
   capabilities: MasterAiCapability[];
   temperature: number;
+  temperatureLimit: number;
   maxTokens: number;
 };
 
@@ -32,6 +33,7 @@ export const DEFAULT_MASTER_AI_SETTINGS: MasterAiSettings = {
     "فقط در مدیریت اطلاعات فروشگاه‌ها، متن‌های ویترین، دسته‌بندی‌ها، محصولات و رنگ و پوسته کمک کن. کد، SQL، HTML، اسکریپت یا تغییرات فنی پیشنهاد/اجرا نکن. اطلاعاتی مثل قیمت، موجودی، نام مالک یا مشخصات احراز هویت را حدس نزن. برای تغییرات، ابتدا پیش‌نمایش دقیق بساز و هیچ تغییر تجاری را بدون تأیید صریح مدیر ذخیره نکن.",
   capabilities: [...MASTER_AI_CAPABILITIES],
   temperature: 0.3,
+  temperatureLimit: 2,
   maxTokens: 1200,
 };
 
@@ -56,6 +58,10 @@ export function parseMasterAiSettings(value: unknown): MasterAiSettings {
       )
     : [...MASTER_AI_CAPABILITIES];
   const temperature = Number(data.temperature);
+  const requestedLimit = Number(data.temperatureLimit);
+  const temperatureLimit = Number.isFinite(requestedLimit) && requestedLimit >= 0 && requestedLimit <= 2
+    ? requestedLimit
+    : DEFAULT_MASTER_AI_SETTINGS.temperatureLimit;
   const maxTokens = Number(data.maxTokens);
   return {
     enabled: data.enabled !== false,
@@ -72,10 +78,11 @@ export function parseMasterAiSettings(value: unknown): MasterAiSettings {
         ? data.instructions.trim().slice(0, 8000)
         : DEFAULT_MASTER_AI_SETTINGS.instructions,
     capabilities,
+    temperatureLimit,
     temperature:
-      Number.isFinite(temperature) && temperature >= 0 && temperature <= 1
+      Number.isFinite(temperature) && temperature >= 0 && temperature <= temperatureLimit
         ? temperature
-        : DEFAULT_MASTER_AI_SETTINGS.temperature,
+        : Math.min(DEFAULT_MASTER_AI_SETTINGS.temperature, temperatureLimit),
     maxTokens:
       Number.isInteger(maxTokens) && maxTokens >= 300 && maxTokens <= 4000
         ? maxTokens
