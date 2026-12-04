@@ -1,27 +1,18 @@
 import type { Metadata } from "next";
 import type { StorefrontStore } from "@/lib/storefront-types";
-function isValidTenantDomain(value: string): boolean {
-  const domain = value
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
-    .replace(/:\d+$/, "")
-    .replace(/\.$/, "")
-    .replace(/^www\./, "");
-  return (
-    domain.length <= 253 &&
-    domain.includes(".") &&
-    domain.split(".").every((label) =>
-      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
-    )
-  );
-}
+import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 
 export function storefrontOrigin(store: StorefrontStore): string | null {
-  const domain = store.domain?.trim().toLowerCase();
+  const input = store.domain?.trim();
+  if (!input) return null;
+  const hasScheme = /^https?:\/\//i.test(input);
   if (
-    !domain || domain.length > 253 ||
+    (hasScheme && !/^https?:\/\/[^/?#]+\/?$/i.test(input)) ||
+    (!hasScheme && /[/?#]/.test(input))
+  ) return null;
+  const domain = normalizeTenantHost(input);
+  if (
+    !domain ||
     domain === "skteam.ir" || domain === "www.skteam.ir" || domain === "panel.skteam.ir" ||
     !isValidTenantDomain(domain)
   ) return null;

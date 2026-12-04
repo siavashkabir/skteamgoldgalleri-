@@ -13,9 +13,14 @@ export function normalizeTenantHost(value: string): string {
 
 export function isValidTenantDomain(value: string): boolean {
   const domain = normalizeTenantHost(value);
+  const reservedDomains = new Set([
+    "skteam.ir",
+    "panel.skteam.ir",
+  ]);
   return (
     domain.length <= 253 &&
     domain.includes(".") &&
+    !reservedDomains.has(domain) &&
     domain.split(".").every((label) =>
       /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
     )

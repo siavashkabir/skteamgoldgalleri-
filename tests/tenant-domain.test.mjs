@@ -39,7 +39,7 @@ test("builds storefront URLs only for configured custom domains", () => {
       domain: null,
       ...defaults,
     }),
-    "",
+    "/new-store-id",
   );
   assert.equal(
     getTenantSiteUrl({
@@ -47,7 +47,7 @@ test("builds storefront URLs only for configured custom domains", () => {
       domain: null,
       ...defaults,
     }),
-    "",
+    "/team-gold-system",
   );
 });
 
@@ -71,11 +71,13 @@ test("host resolution caches positive and negative tenant lookups", async () => 
   let calls = 0;
   const resolve = createTenantDomainCache(async (host) => {
     calls += 1;
-    return host === "shop.example.com" ? "tenant-123" : null;
+    return host === "shop.example.com" || host === "www.shop.example.com"
+      ? "tenant-123"
+      : null;
   }, 60_000);
   assert.equal(await resolve("WWW.Shop.Example.com"), "tenant-123");
   assert.equal(await resolve("shop.example.com"), "tenant-123");
   assert.equal(await resolve("missing.example.com"), null);
   assert.equal(await resolve("missing.example.com"), null);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });

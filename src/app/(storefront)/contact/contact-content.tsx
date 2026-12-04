@@ -2,13 +2,14 @@ import Link from "next/link";
 import type { StorefrontStore } from "@/lib/storefront-types";
 import { resolveMapNavigation } from "@/lib/map-navigation";
 import { tenantHref } from "@/lib/tenant-href";
+import SocialIcon from "../social-icon";
 
 export default async function ContactContent({ store }: { store: StorefrontStore }) {
   const socialLinks = [
-    { label: "اینستاگرام", href: safeUrl(store.instagramUrl) },
-    { label: "تلگرام", href: safeUrl(store.telegramUrl) },
-    { label: "واتساپ", href: safeUrl(store.whatsappUrl) },
-  ].filter((link): link is { label: string; href: string } => Boolean(link.href));
+    { network: "instagram", label: "اینستاگرام", href: safeUrl(store.instagramUrl) },
+    { network: "telegram", label: "تلگرام", href: safeUrl(store.telegramUrl) },
+    { network: "whatsapp", label: "واتساپ", href: safeUrl(store.whatsappUrl) },
+  ].filter((link): link is { network: string; label: string; href: string } => Boolean(link.href));
   const mapUrl = safeUrl(store.locationUrl);
   const navigation = await resolveMapNavigation(
     store.locationUrl,
@@ -52,8 +53,9 @@ export default async function ContactContent({ store }: { store: StorefrontStore
                 <h2 className="text-sm font-semibold">شبکه‌های اجتماعی</h2>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {socialLinks.map((link) => (
-                    <a className="rounded-lg border border-[var(--color-border)]/[0.08] px-3 py-2 text-xs text-[var(--color-muted)] hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]" href={link.href} key={link.label} rel="noreferrer" target="_blank">
-                      {link.label}
+                    <a aria-label={link.label} className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-border)]/[0.08] px-3 py-2 text-xs text-[var(--color-muted)] hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]" href={link.href} key={link.network} rel="noreferrer" target="_blank">
+                      <SocialIcon network={link.network} />
+                      <span>{link.label}</span>
                     </a>
                   ))}
                 </div>

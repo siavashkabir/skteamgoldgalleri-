@@ -23,8 +23,7 @@ export function createTenantDomainCache(
         .replace(/^https?:\/\//, "")
         .replace(/\/.*$/, "")
         .replace(/:\d+$/, "")
-        .replace(/\.$/, "")
-        .replace(/^www\./, "");
+        .replace(/\.$/, "");
     }
     const slug = await load(host);
     cache.set(host, {

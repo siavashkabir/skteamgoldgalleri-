@@ -135,9 +135,7 @@ function getSubscriptionWarning(
   status: StorefrontStore["status"],
   expiryDate: string | null,
 ): string {
-  if (status === "trial") {
-    return "این فروشگاه در دوره آزمایشی قرار دارد.";
-  }
+  if (status === "trial") return "";
   if (!expiryDate) {
     return "";
   }

@@ -134,7 +134,7 @@ async function LoginPageContent({
               <Link className="text-[#aaa79b] hover:text-[#e2c16d]" href="/forgot-password">
                 فراموشی رمز عبور
               </Link>
-              <Link className="text-[#e2c16d] hover:text-[#f0d48f]" href="/register">
+              <Link className="text-[#e2c16d] hover:text-[#f0d48f]" href={tenantSlug ? `/register?tenant=${encodeURIComponent(tenantSlug)}` : "/register"}>
                 ثبت‌نام مشتری
               </Link>
             </div>

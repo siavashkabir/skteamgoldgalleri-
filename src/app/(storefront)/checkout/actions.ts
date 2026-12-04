@@ -28,8 +28,7 @@ export async function continueToCheckout(): Promise<never> {
   const row = tenant.rows[0];
   if (
     !row ||
-    !parseTenantModules(row.enabled_modules).includes("ecommerce") ||
-    row.template_id === "corporate"
+    !parseTenantModules(row.enabled_modules).includes("ecommerce")
   ) {
     redirect("/");
   }
@@ -121,8 +120,7 @@ export async function createMockOrder(
     return { error: "این فروشگاه موقتاً بسته است و سفارش جدید نمی‌پذیرد." };
   }
   if (
-    !parseTenantModules(tenant.enabled_modules).includes("ecommerce") ||
-    tenant.template_id === "corporate"
+    !parseTenantModules(tenant.enabled_modules).includes("ecommerce")
   ) {
     return { error: "ثبت سفارش اینترنتی برای این فروشگاه فعال نیست." };
   }

@@ -123,13 +123,15 @@ export default function ProductCatalog({
         .filter((category) => included.has(category.id))
         .map((category) => normalizeCategoryName(category.name)),
     );
-    return searchFiltered.filter(
-      (product) =>
-        (typeof product.categoryId === "string" &&
-          included.has(product.categoryId)) ||
-        (typeof product.categoryName === "string" &&
-          includedNames.has(normalizeCategoryName(product.categoryName))),
-    );
+    return searchFiltered.filter((product) => {
+      if (typeof product.categoryId === "string") {
+        return included.has(product.categoryId);
+      }
+      return (
+        typeof product.categoryName === "string" &&
+        includedNames.has(normalizeCategoryName(product.categoryName))
+      );
+    });
   }, [categoryOptions, safeProducts, searchTerm, selectedFilter]);
 
   function selectCategory(category: StorefrontCategory | null) {

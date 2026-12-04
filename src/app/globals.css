@@ -219,6 +219,78 @@ input {
   animation: luxury-shimmer 7s ease-in-out infinite;
 }
 
+.store-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--color-bg) 82%, transparent), var(--color-bg));
+  color: var(--color-primary);
+  isolation: isolate;
+}
+
+.intro-atmosphere,
+.intro-orbit,
+.intro-motif,
+.intro-content,
+.intro-actions { position: absolute; }
+.intro-atmosphere {
+  inset: -20%;
+  z-index: -1;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 55%);
+  opacity: .7;
+  animation: intro-pulse 4s ease-in-out infinite alternate;
+}
+.intro-orbit {
+  width: min(70vw, 34rem);
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, transparent);
+  border-radius: 50%;
+  animation: intro-spin 14s linear infinite;
+}
+.intro-orbit-one { transform: rotateX(68deg); }
+.intro-orbit-two { transform: rotateY(68deg) rotateZ(45deg); animation-direction: reverse; }
+.intro-motif { width: min(78vw, 38rem); aspect-ratio: 1; opacity: .1; }
+.intro-content { display: grid; justify-items: center; gap: 1rem; text-align: center; animation: intro-zoom 4s ease both; }
+.intro-mark { display: grid; width: 7rem; height: 7rem; place-items: center; border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent); border-radius: 2rem; box-shadow: 0 0 4rem color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.intro-mark svg { width: 4rem; height: 4rem; }
+.intro-content p { margin: 0; color: var(--color-text); font-size: clamp(1.5rem, 5vw, 3rem); font-weight: 600; }
+.intro-line { width: 5rem; height: 1px; background: var(--color-primary); }
+.intro-actions { inset-inline: 1rem; bottom: max(1.5rem, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: .75rem; }
+.intro-actions button { border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent); border-radius: 999px; padding: .65rem 1.2rem; background: color-mix(in srgb, var(--color-bg) 76%, transparent); color: var(--color-text); }
+.intro-actions [role="alert"] { align-self: center; font-size: .75rem; }
+
+.intro-scene-halo .intro-atmosphere { background: radial-gradient(circle, color-mix(in srgb, var(--color-primary) 34%, transparent), transparent 60%); }
+.intro-scene-orbit .intro-atmosphere { background: conic-gradient(from 40deg, transparent, color-mix(in srgb, var(--color-primary) 22%, transparent), transparent 70%); }
+.intro-scene-pulse .intro-atmosphere { animation-duration: 1.2s; }
+.intro-scene-reveal .intro-content { clip-path: inset(0 0 100%); animation-name: intro-reveal; }
+.intro-scene-comet .intro-motif { filter: drop-shadow(0 0 1rem var(--color-primary)); }
+.intro-scene-scanner .intro-atmosphere { background: linear-gradient(transparent 48%, color-mix(in srgb, var(--color-primary) 30%, transparent) 50%, transparent 52%); animation-name: intro-scan; }
+.intro-scene-ripple .intro-orbit { animation-name: intro-ripple; }
+.intro-scene-prism .intro-atmosphere { background: conic-gradient(from 10deg, transparent, color-mix(in srgb, var(--color-accent) 28%, transparent), transparent 45%, color-mix(in srgb, var(--color-primary) 20%, transparent)); }
+.intro-scene-tunnel .intro-orbit-one { animation-name: intro-tunnel; }
+.intro-scene-wave .intro-atmosphere { background: repeating-radial-gradient(ellipse at 50% 80%, transparent 0 2rem, color-mix(in srgb, var(--color-primary) 10%, transparent) 2.1rem 2.2rem); }
+
+.intro-motion-rise .intro-content { animation-name: intro-rise; }
+.intro-motion-flip .intro-content { animation-name: intro-flip; }
+.intro-motion-focus .intro-content { animation-name: intro-focus; }
+.intro-motion-bounce .intro-content { animation-name: intro-bounce; }
+.intro-leaving .intro-content { opacity: 0; transform: scale(.92); transition: opacity .6s ease, transform .6s ease; }
+
+@keyframes intro-pulse { to { transform: scale(1.15) rotate(12deg); opacity: .35; } }
+@keyframes intro-spin { to { rotate: 1turn; } }
+@keyframes intro-zoom { from { opacity: 0; transform: scale(.72); } 45% { opacity: 1; transform: scale(1.03); } to { opacity: 1; transform: scale(1); } }
+@keyframes intro-rise { from { opacity: 0; transform: translateY(4rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes intro-flip { from { opacity: 0; transform: perspective(800px) rotateY(70deg); } to { opacity: 1; transform: perspective(800px) rotateY(0); } }
+@keyframes intro-focus { from { opacity: 0; filter: blur(1.5rem); transform: scale(1.12); } to { opacity: 1; filter: blur(0); transform: scale(1); } }
+@keyframes intro-bounce { 0% { opacity: 0; transform: translateY(-5rem); } 65% { opacity: 1; transform: translateY(.75rem); } 100% { transform: translateY(0); } }
+@keyframes intro-reveal { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+@keyframes intro-scan { to { transform: translateY(18%); } }
+@keyframes intro-ripple { 50% { scale: 1.16; opacity: .45; } }
+@keyframes intro-tunnel { to { scale: .45; opacity: .25; } }
+
 @media (prefers-reduced-motion: reduce) {
   .storefront-theme.template-luxury::before,
   .storefront-theme.template-medical::before,

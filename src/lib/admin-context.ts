@@ -83,13 +83,23 @@ export async function getOptionalAuthenticatedProfile(): Promise<AuthenticatedPr
     return null;
   }
 
-  return getProfileForUser(userId, data?.claims?.email);
+  return getProfileForUser(userId, data?.claims?.email, true);
 }
 
 async function getProfileForUser(
   userId: string,
   emailClaim: unknown,
-): Promise<AuthenticatedProfile> {
+): Promise<AuthenticatedProfile>;
+async function getProfileForUser(
+  userId: string,
+  emailClaim: unknown,
+  allowMissing: true,
+): Promise<AuthenticatedProfile | null>;
+async function getProfileForUser(
+  userId: string,
+  emailClaim: unknown,
+  allowMissing = false,
+): Promise<AuthenticatedProfile | null> {
   const result = await db.execute({
     sql: `SELECT p.tenant_id, p.role, p.full_name, t.name AS tenant_name
           FROM profiles p
@@ -104,6 +114,7 @@ async function getProfileForUser(
     !profile ||
     (role !== "tenant_admin" && role !== "super_admin" && role !== "customer")
   ) {
+    if (allowMissing) return null;
     notFound();
   }
 
@@ -132,11 +143,20 @@ export async function getTenantAdminContext(
     throw error;
   }
   const userId = data?.claims?.sub;
+  if (typeof userId !== "string") {
+    redirect("/login?error=access_denied");
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const user = userData?.user;
   const email =
-    typeof data?.claims?.email === "string"
-      ? data.claims.email.trim().toLowerCase()
-      : "";
-  if (typeof userId !== "string" || !email) {
+    typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+  if (
+    userError ||
+    !user ||
+    user.id !== userId ||
+    !user.email_confirmed_at ||
+    !email
+  ) {
     redirect("/login?error=access_denied");
   }
 

@@ -22,15 +22,25 @@ export async function GET(request: Request) {
             ORDER BY observed_at ASC`,
       args: [now - ranges[range].seconds, now],
     });
-    const samples: { observedAt: number; price: number }[] = [];
+    const samplesByBucket = new Map<
+      number,
+      { observedAt: number; price: number }
+    >();
     for (const row of result.rows) {
       const observedAt = Number(row.observed_at);
       const price = Number(row.price);
       if (!Number.isFinite(observedAt) || !Number.isFinite(price) || price <= 0) {
         throw new Error("Stored gold price history is invalid.");
       }
-      samples.push({ observedAt, price });
+      const bucket = Math.floor(observedAt / ranges[range].bucket);
+      const previous = samplesByBucket.get(bucket);
+      if (!previous || observedAt > previous.observedAt) {
+        samplesByBucket.set(bucket, { observedAt, price });
+      }
     }
+    const samples = [...samplesByBucket.values()].sort(
+      (left, right) => left.observedAt - right.observedAt,
+    );
     return Response.json({ samples }, {
       headers: { "Cache-Control": "no-store" },
     });

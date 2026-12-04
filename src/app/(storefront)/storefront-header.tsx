@@ -153,7 +153,8 @@ export default function StorefrontHeader({
             </span>
           </Link> : null}
           {(store.enabledModules.includes("articles") ||
-            store.enabledModules.includes("reels")) ? (
+            store.enabledModules.includes("reels") ||
+            (hasEcommerce && categories.length > 0)) ? (
             <button
               aria-expanded={mobileMenuOpen}
               aria-label="باز کردن منوی فروشگاه"
@@ -216,6 +217,12 @@ export default function StorefrontHeader({
               >
                 تماس با ما
               </Link>
+            ) : null}
+            {hasEcommerce && categories.length ? (
+              <div className="col-span-2 rounded-xl border border-[var(--color-border)]/[0.08] p-2">
+                <p className="px-3 py-2 text-xs font-semibold text-[var(--color-muted)]">دسته‌بندی‌ها</p>
+                <CategoryTree categories={categories} parentId={null} store={store} />
+              </div>
             ) : null}
           </div>
         </nav>

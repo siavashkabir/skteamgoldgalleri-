@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { getRequestStoreSlug } from "@/lib/request-store";
@@ -6,6 +7,16 @@ import StorefrontPage from "./(storefront)/[tenant_slug]/page";
 import { StorefrontProvider } from "./(storefront)/storefront-provider";
 
 export default async function Home() {
+  const requestHeaders = await headers();
+  const hostname = (
+    requestHeaders.get("x-forwarded-host")?.split(",")[0] ??
+    requestHeaders.get("host") ??
+    ""
+  ).trim().toLowerCase().split(":")[0];
+  if (hostname === "panel.skteam.ir") {
+    redirect("/master-login");
+  }
+
   let requestStoreSlug: string | null = null;
   try {
     requestStoreSlug = await getRequestStoreSlug();

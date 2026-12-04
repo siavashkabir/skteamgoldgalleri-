@@ -3,12 +3,15 @@ import type { StorefrontStore } from "@/lib/storefront-types";
 import { resolveMapNavigation } from "@/lib/map-navigation";
 import { storefrontCopyValue } from "@/lib/storefront-copy";
 import { tenantHref } from "@/lib/tenant-href";
+import { getPlatformBranding } from "@/lib/platform-settings";
 
 export default async function StorefrontFooter({
   store,
 }: {
   store: StorefrontStore;
 }) {
+  const platformBranding = await getPlatformBranding();
+  const platformUrl = safeExternalUrl(platformBranding.url);
   const socialLinks = Object.entries({
     ...store.socialLinks,
     instagram: store.socialLinks.instagram || store.instagramUrl || "",
@@ -115,6 +118,11 @@ export default async function StorefrontFooter({
       <div className="border-t border-[var(--color-border)]/[0.05] px-5 py-4 text-center text-[11px] text-[var(--color-muted)]">
         © {new Date().getFullYear().toLocaleString("fa-IR")} {store.name} ·
         {" "}همه حقوق محفوظ است
+        {platformUrl ? (
+          <p className="mt-2">
+            طراحی شده توسط <a href={platformUrl} rel="noreferrer" target="_blank">{platformBranding.name}</a>
+          </p>
+        ) : null}
       
     <div className="flex items-center justify-center gap-3 mt-4 mb-2">
       {store.instagramUrl && (

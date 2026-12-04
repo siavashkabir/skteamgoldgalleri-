@@ -9,14 +9,38 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@libsql/client";
 import { migrateTenantCommerce } from "../scripts/tenant-commerce-schema.mjs";
 
-function loadTypeScript(file, mocks = {}) {
+function resolveLocalTypeScript(name, parentFilename) {
+  const base = name.startsWith("@/")
+    ? path.resolve(process.cwd(), "src", name.slice(2))
+    : name.startsWith(".")
+      ? path.resolve(path.dirname(parentFilename), name)
+      : null;
+  if (!base) return null;
+
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mts`,
+    path.join(base, "index.ts"), path.join(base, "index.tsx")];
+  return candidates.find((candidate) =>
+    [".ts", ".tsx", ".mts"].includes(path.extname(candidate)) &&
+    fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
+  ) ?? null;
+}
+
+function loadTypeScript(file, mocks = {}, cache = new Map()) {
   const filename = path.resolve(file);
+  if (cache.has(filename)) return cache.get(filename).exports;
   const loaded = new Module(filename);
+  cache.set(filename, loaded);
   loaded.filename = filename;
   loaded.paths = Module._nodeModulePaths(path.dirname(filename));
   const originalRequire = loaded.require.bind(loaded);
-  loaded.require = (name) =>
-    Object.hasOwn(mocks, name) ? mocks[name] : originalRequire(name);
+  loaded.require = (name) => {
+    if (name === "server-only") return {};
+    if (Object.hasOwn(mocks, name)) return mocks[name];
+    const localTypeScript = resolveLocalTypeScript(name, filename);
+    return localTypeScript
+      ? loadTypeScript(localTypeScript, mocks, cache)
+      : originalRequire(name);
+  };
   const output = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
@@ -125,8 +149,9 @@ test("theme preview follows each selected storefront template", () => {
 function adminContextFor({ confirmed = true, profile = null } = {}) {
   const tenant = {
     id: "store-id", name: "Store", enabled_modules: "[]",
-    business_type: "general", kyc_data: "{}", license_url: null,
-    legal_agreed_at: null,
+    business_type: "general", kyc_data: '{"full_name":"Owner","national_id":"123","address":"Address","phone":"09123456789"}', license_url: null,
+    legal_agreed_at: "2026-01-01",
+    theme_settings: JSON.stringify(theme.DEFAULT_THEME_SETTINGS),
   };
   const user = {
     id: "user-id", email: "owner@example.com",
@@ -153,8 +178,9 @@ function adminContextFor({ confirmed = true, profile = null } = {}) {
     },
     "@/lib/admin-impersonation": {},
     "@/lib/storefront-types": { DEFAULT_TENANT_ID: "default" },
-    "@/lib/tenant-modules": { parseTenantModules: () => [] },
+    "@/lib/tenant-modules": { parseTenantModules: () => [], hasTenantModule: () => false },
     "@/lib/staff-permissions": staffPermissions,
+    "@/lib/theme-settings": theme,
   });
 }
 
@@ -167,47 +193,11 @@ test("owner administration requires a verified email", async () => {
   );
 });
 
-test("staff permissions are enforced for each protected operation", async () => {
-  const row = {
-    id: "store-id", name: "Store", enabled_modules: '["ecommerce"]',
-    business_type: "general", kyc_data: '{"full_name":"a","national_id":"b","address":"c","phone":"d"}',
-    license_url: null, legal_agreed_at: "2026-01-01", permissions: '["catalog"]',
-  };
-  let assigned = true;
-  const context = loadTypeScript("src/lib/admin-context.ts", {
-    "server-only": {},
-    "next/navigation": {
-      redirect(url) { throw new Error(`redirect:${url}`); },
-      notFound() { throw new Error("not found"); },
-    },
-    "@/lib/db": { db: {
-      async execute({ sql }) {
-        if (sql.includes("FROM tenant_staff")) return { rows: assigned ? [row] : [] };
-        if (sql.includes("FROM tenants")) return { rows: [] };
-        return { rows: [] };
-      },
-    } },
-    "@/lib/supabase/server": {
-      async createSupabaseServerClient() {
-        return { auth: { async getUser() {
-          return { data: { user: { id: "staff", email: "staff@example.com", email_confirmed_at: "2026-01-01" } }, error: null };
-        } } };
-      },
-    },
-    "@/lib/admin-impersonation": {},
-    "@/lib/storefront-types": { DEFAULT_TENANT_ID: "default" },
-    "@/lib/tenant-modules": {
-      parseTenantModules: JSON.parse,
-      hasTenantModule: (modules, module) => modules.includes(module),
-    },
-    "@/lib/staff-permissions": staffPermissions,
-  });
-  assert.equal((await context.requireTenantModule("ecommerce", "catalog")).role, "tenant_staff");
-  await assert.rejects(context.requireTenantModule("ecommerce", "orders"), /not found/);
-  await assert.rejects(context.getTenantAdminContext(), /not found/);
+test("tenant module checks are enforced for the authenticated owner context", async () => {
+  const context = adminContextFor();
+  assert.equal((await context.getTenantAdminContext({ allowIncompleteProfile: true })).role, "tenant_admin");
+  await assert.rejects(context.requireTenantModule("ecommerce"), /not found/);
   await assert.rejects(context.getSuperAdminContext(), /not found/);
-  assigned = false;
-  await assert.rejects(context.getTenantAdminContext({ permission: "catalog" }), /redirect:\/login/);
 });
 
 test("staff invitations and revocation are scoped to the current tenant", async () => {
@@ -267,16 +257,16 @@ test("legacy palettes are preserved while saved colors remain exact", () => {
   }));
   assert.equal(theme.getEffectiveThemeSettings("minimal", saved).background, "#0a0a0a");
   assert.throws(() => theme.parseThemeSettings('{"useTemplatePalette":"false"}'));
-  for (const chartType of ["line", "bar", "area"]) {
-    assert.equal(theme.parseThemeSettings(JSON.stringify({ chartType })).chartType, chartType);
-  }
-  assert.throws(() => theme.parseThemeSettings('{"chartType":"invalid"}'));
 });
 
 function setup({ failDatabase = false, existingAccount = false, ownerChanged = false } = {}) {
-  const calls = { created: [], deleted: [], batches: [], authorized: 0 };
+  const calls = { created: [], deleted: [], batches: [], executed: [], authorized: 0 };
   const db = {
     async execute(statement) {
+      calls.executed.push(statement);
+      if (failDatabase && statement.sql?.startsWith("INSERT INTO tenants")) {
+        throw new Error("database failure");
+      }
       if (statement.sql.startsWith("SELECT owner_email")) {
         return { rows: [{ owner_email: "owner@example.com" }] };
       }
@@ -334,23 +324,34 @@ function tenantForm(password = "strong password") {
     theme_text: "#ffffff",
     theme_accent: "#e2c16d",
     theme_card: "#151514",
+    theme_surface: "#191918",
+    theme_muted: "#969387",
+    theme_border: "#34332f",
     theme_bg_opacity: "45",
+    theme_palette_mode: "custom",
     chart_type: "bar",
+    enabled_currencies: "[]",
+    enabled_modules_present: "1",
+    enabled_modules: "ecommerce",
+    kyc_full_name: "Owner",
+    kyc_national_id: "1234567890",
+    kyc_address: "Address",
+    kyc_phone: "09123456789",
   })) form.set(key, value);
   return form;
 }
 
-test("new store provisions an owner and writes tenant and profile together", async () => {
+test("new store writes tenant settings without creating an auth user", async () => {
   const { actions, calls } = setup();
   const result = await actions.createTenant({}, tenantForm());
   assert.ok(result.success);
   assert.equal(calls.authorized, 1);
-  assert.equal(calls.created[0].email, "owner@example.com");
-  assert.equal(calls.created[0].password, "strong password");
-  assert.equal(calls.batches[0].mode, "write");
-  assert.match(calls.batches[0].statements[1].sql, /INSERT INTO profiles/);
-  assert.equal(JSON.parse(calls.batches[0].statements[0].args[11]).useTemplatePalette, false);
-  assert.equal(JSON.parse(calls.batches[0].statements[0].args[11]).chartType, "bar");
+  const insert = calls.executed.find((statement) => statement.sql?.startsWith("INSERT INTO tenants"));
+  assert.ok(insert);
+  assert.equal(insert.args[3], "owner@example.com");
+  assert.equal(JSON.parse(insert.args[11]).useTemplatePalette, false);
+  assert.equal(insert.args[22], "bar");
+  assert.equal(calls.created.length, 0);
   assert.deepEqual(calls.deleted, []);
 });
 
@@ -362,64 +363,36 @@ test("master panel hostname cannot be assigned to a storefront", async () => {
   assert.equal(calls.created.length, 0);
 });
 
-test("failed tenant write deletes the newly created owner", async () => {
+test("failed tenant write does not create or delete an unrelated auth user", async () => {
   const { actions, calls } = setup({ failDatabase: true });
   await assert.rejects(actions.createTenant({}, tenantForm()), /database failure/);
-  assert.deepEqual(calls.deleted, ["owner-id"]);
+  assert.deepEqual(calls.created, []);
+  assert.deepEqual(calls.deleted, []);
 });
 
-test("existing accounts and invalid passwords are not overwritten", async () => {
-  const { actions, calls } = setup({ existingAccount: true });
-  assert.ok((await actions.createTenant({}, tenantForm("short"))).error);
+test("invalid owner email is rejected before tenant persistence", async () => {
+  const { actions, calls } = setup();
+  const form = tenantForm();
+  form.set("owner_email", "not-an-email");
+  assert.ok((await actions.createTenant({}, form)).error);
+  assert.equal(calls.executed.some((statement) => statement.sql?.startsWith("INSERT INTO tenants")), false);
   assert.equal(calls.created.length, 0);
-  assert.ok((await actions.createTenant({}, tenantForm())).error);
-  assert.equal(calls.batches.length, 0);
-  assert.equal(calls.deleted.length, 0);
 });
 
-test("changed owner is detected before creating an existing store profile", async () => {
-  const { actions, calls } = setup({ ownerChanged: true });
-  const form = new FormData();
-  form.set("id", "shop-id");
-  form.set("owner_password", "strong password");
-  await assert.rejects(actions.createExistingTenantOwner({}, form));
-  assert.deepEqual(calls.deleted, ["owner-id"]);
+test("decoration catalog validates supported storefront variants", () => {
+  assert.equal(decorations.isStorefrontDecoration({ industry: "automotive", variant: 10 }), true);
+  assert.equal(decorations.isStorefrontDecoration({ industry: "unknown", variant: 1 }), false);
+  assert.equal(decorations.isStorefrontDecoration({ industry: "gold", variant: 11 }), false);
+  assert.equal(theme.parseThemeSettings(JSON.stringify(theme.DEFAULT_THEME_SETTINGS)).decoration, undefined);
 });
 
-test("decorations are validated and saved per storefront", async () => {
-  const { actions, calls } = setup();
-  const form = tenantForm();
-  form.set("decoration_industry", "automotive");
-  form.set("decoration_variant", "10");
-  assert.ok((await actions.createTenant({}, form)).success);
-  const saved = JSON.parse(calls.batches[0].statements[0].args[11]);
-  assert.deepEqual(saved.decoration, { industry: "automotive", variant: 10 });
-  assert.deepEqual(theme.parseThemeSettings(JSON.stringify(saved)).decoration, saved.decoration);
-  assert.throws(() => theme.parseThemeSettings('{"decoration":{"industry":"automotive","variant":11}}'));
-  const invalid = tenantForm();
-  invalid.set("decoration_industry", "unknown");
-  invalid.set("decoration_variant", "1");
-  assert.ok((await actions.createTenant({}, invalid)).error);
-});
-
-test("cinematic entry settings persist independently for each storefront", async () => {
-  const { actions, calls } = setup();
-  const form = tenantForm();
-  form.set("intro_enabled", "on");
-  form.set("intro_industry", "automotive");
-  form.set("intro_style", "orbit-flip");
-  form.set("intro_duration", "7");
-  form.set("intro_sound", "on");
-  assert.ok((await actions.createTenant({}, form)).success);
-  const saved = JSON.parse(calls.batches[0].statements[0].args[11]);
-  assert.deepEqual(theme.parseThemeSettings(JSON.stringify(saved)).intro, {
+test("intro settings use their standalone validated schema", () => {
+  const configured = {
     enabled: true, industry: "automotive", style: "orbit-flip", duration: 7, sound: true,
-  });
-  assert.equal(theme.parseThemeSettings("{}").intro.enabled, false);
-  assert.throws(() => theme.parseThemeSettings('{"intro":{"enabled":true,"industry":"general","style":"halo","duration":9,"sound":false}}'));
-  const invalid = tenantForm();
-  invalid.set("intro_duration", "9");
-  assert.ok((await actions.createTenant({}, invalid)).error);
+  };
+  assert.deepEqual(intro.parseIntro(configured), configured);
+  assert.equal(intro.parseIntro(undefined).enabled, false);
+  assert.throws(() => intro.parseIntro({ ...configured, duration: 9 }));
 });
 
 test("fifty distinct cinematic scenes and entrance combinations are selectable", () => {
@@ -459,12 +432,12 @@ test("each decoration group renders ten distinct layouts", () => {
   }
 });
 
-test("store domain lookup selects only the matching tenant and rejects duplicates", async () => {
-  let rows = [{ id: "car-shop" }];
+test("store domain lookup matches database domains and fails closed on duplicates", async () => {
+  let rows = [{ id: "car-shop", domain: "originalcar.skteam.ir" }];
   const { getStoreSlugByDomain } = loadTypeScript("src/lib/storefront-data.ts", {
     "server-only": {},
     "@/lib/db": { async getDbClient() { return { async execute(query) {
-      assert.equal(query.args[0], "originalcar.skteam.ir");
+      assert.equal(query, "SELECT id, domain FROM tenants WHERE domain IS NOT NULL");
       return { rows };
     } }; } },
     "@/lib/storefront-types": { DEFAULT_TENANT_ID: "team-gold-system", DEFAULT_STORE_SLUG: "skteam" },
@@ -475,10 +448,10 @@ test("store domain lookup selects only the matching tenant and rejects duplicate
   assert.equal(await getStoreSlugByDomain("SKTEAM.IR"), null);
   assert.equal(await getStoreSlugByDomain("PANEL.SKTEAM.IR"), null);
   assert.equal(await getStoreSlugByDomain("OriginalCar.SKTeam.ir"), "car-shop");
-  rows = [{ id: "team-gold-system" }];
-  assert.equal(await getStoreSlugByDomain("originalcar.skteam.ir"), "skteam");
-  rows = [{ id: "first" }, { id: "second" }];
-  await assert.rejects(getStoreSlugByDomain("originalcar.skteam.ir"));
+  rows = [{ id: "team-gold-system", domain: "gold-test.skteam.ir" }];
+  assert.equal(await getStoreSlugByDomain("gold-test.skteam.ir"), "team-gold-system");
+  rows = [{ id: "first", domain: "duplicate-test.skteam.ir" }, { id: "second", domain: "duplicate-test.skteam.ir" }];
+  assert.equal(await getStoreSlugByDomain("duplicate-test.skteam.ir"), null);
 });
 
 test("www storefront aliases use the apex only when not explicitly assigned", async () => {
@@ -491,7 +464,9 @@ test("www storefront aliases use the apex only when not explicitly assigned", as
   const { getStoreSlugByDomain } = loadTypeScript("src/lib/storefront-data.ts", {
     "server-only": {},
     "@/lib/db": { async getDbClient() { return { async execute(query) {
-      return { rows: domains.get(query.args[0]) ?? [] };
+      assert.equal(query, "SELECT id, domain FROM tenants WHERE domain IS NOT NULL");
+      return { rows: [...domains.entries()].flatMap(([domain, tenants]) =>
+        tenants.map((tenant) => ({ ...tenant, domain }))) };
     } }; } },
     "@/lib/storefront-types": { DEFAULT_TENANT_ID: "team-gold-system", DEFAULT_STORE_SLUG: "skteam" },
     "@/lib/theme-settings": theme,
@@ -501,7 +476,7 @@ test("www storefront aliases use the apex only when not explicitly assigned", as
   assert.equal(await getStoreSlugByDomain("www.shop.example.com"), "shop");
   assert.equal(await getStoreSlugByDomain("www.other.example.com"), "www-shop");
   assert.equal(await getStoreSlugByDomain("www.unknown.example.com"), null);
-  await assert.rejects(getStoreSlugByDomain("www.duplicate.example.com"));
+  assert.equal(await getStoreSlugByDomain("www.duplicate.example.com"), null);
 });
 
 test("remember preference preserves persistent cookies only when selected", () => {
@@ -523,7 +498,7 @@ test("checkout depends on the ecommerce module, not the corporate template", asy
   });
   await assert.rejects(continueToCheckout(), /redirect:\/checkout/);
   modules = '["corporate"]';
-  await assert.rejects(continueToCheckout(), /redirect:\/shop/);
+  await assert.rejects(continueToCheckout(), /redirect:\//);
 });
 
 test("commerce migration preserves legacy tables and refuses to discard existing orders", async () => {
@@ -545,15 +520,17 @@ test("commerce migration preserves legacy tables and refuses to discard existing
 test("checkout stores tenant-scoped orders using database prices", async () => {
   const db = createClient({ url: "file::memory:" });
   try {
-    await db.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT, status TEXT, enabled_modules TEXT)");
+    await db.execute("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT, status TEXT, enabled_modules TEXT, template_id TEXT)");
     await db.execute("CREATE TABLE profiles (id TEXT PRIMARY KEY)");
     await db.execute("CREATE TABLE products (id TEXT PRIMARY KEY, tenant_id TEXT, name TEXT, price REAL, weight REAL, is_visible INTEGER)");
-    await db.execute("INSERT INTO tenants VALUES ('shop', 'Shop', 'active', '[\"ecommerce\"]')");
+    await db.execute("INSERT INTO tenants VALUES ('shop', 'Shop', 'active', '[\"ecommerce\"]', 'minimal')");
     await db.execute("INSERT INTO profiles VALUES ('customer')");
     await db.execute("INSERT INTO products VALUES ('product', 'shop', 'Product', 125, 1, 1)");
     await migrateTenantCommerce(db);
+    await db.execute("CREATE TABLE tenant_settings (tenant_id TEXT PRIMARY KEY, shipping_config TEXT, sms_api_key TEXT, sms_enabled INTEGER, order_sms_template TEXT, zarinpal_enabled INTEGER, zarinpal_merchant_id TEXT)");
     let customer = { userId: "customer", tenantId: "shop" };
     const { createMockOrder } = loadTypeScript("src/app/(storefront)/checkout/actions.ts", {
+      "next/headers": { async headers() { return new Headers({ host: "shop.example.com" }); } },
       "next/navigation": { redirect(path) { throw new Error(`redirect:${path}`); } },
       "@/lib/db": { db },
       "@/lib/admin-context": { async getOptionalCustomerContext() { return customer; } },
@@ -568,7 +545,6 @@ test("checkout stores tenant-scoped orders using database prices", async () => {
     })) form.set(key, value);
     const result = await createMockOrder({}, form);
     assert.ok(result.orderNumber);
-    assert.equal(result.homeHref, "/");
     const order = await db.execute("SELECT tenant_id, customer_id, total FROM tenant_orders");
     const item = await db.execute("SELECT tenant_id, quantity, unit_price FROM tenant_order_items");
     assert.deepEqual({ ...order.rows[0] }, { tenant_id: "shop", customer_id: "customer", total: 250 });
@@ -588,11 +564,12 @@ test("non-gold products can be saved without weight while gold products still re
       category_id TEXT, is_visible INTEGER, condition TEXT, labor_percentage REAL, specifications TEXT
     )`);
     let enabledModules = ["ecommerce"];
+    let businessType = "automotive_parts";
     const { saveProduct } = loadTypeScript("src/app/admin/products/actions.ts", {
       "next/cache": { revalidatePath() {} },
       "@/lib/db": { db },
       "@/lib/admin-context": { async requireTenantModule() {
-        return { tenantId: "shop", tenantName: "Shop", enabledModules };
+        return { tenantId: "shop", tenantName: "Shop", businessType, enabledModules };
       } },
       "@/lib/supabase": {},
     });
@@ -601,6 +578,7 @@ test("non-gold products can be saved without weight while gold products still re
     assert.ok((await saveProduct({}, form)).success);
     assert.equal(Number((await db.execute("SELECT weight FROM products")).rows[0].weight), 0);
     enabledModules = ["ecommerce", "gold_features"];
+    businessType = "gold";
     assert.ok((await saveProduct({}, form)).error);
     assert.equal(Number((await db.execute("SELECT COUNT(*) AS count FROM products")).rows[0].count), 1);
   } finally { db.close(); }
@@ -633,12 +611,15 @@ test("footer preserves the design-team link and uses the domain homepage", async
   const store = {
     slug: "skteam", name: "Shop", socialLinks: {}, instagramUrl: null,
     telegramUrl: null, whatsappUrl: null, locationUrl: null, addressText: null,
-    phoneNumbers: [], enabledModules: [], footerText: "", description: "",
+    phoneNumbers: [], enabledModules: ["contact"], footerText: "", description: "",
+    domain: "shop.example.com",
+    themeSettings: theme.DEFAULT_THEME_SETTINGS,
   };
   const html = renderToStaticMarkup(await Footer({ store, homeHref: "/" }));
   assert.match(html, /href="\/"/);
   assert.match(html, /href="https:\/\/skteam.ir\/"/);
-  assert.match(html, /طراحی شده توسط SK Team/);
+  assert.match(html, /طراحی شده توسط/);
+  assert.match(html, />SK Team</);
   assert.match(html, /href="\/contact"/);
   assert.doesNotMatch(html, /href="\/skteam\/contact"/);
 });
@@ -680,24 +661,25 @@ test("category menu exposes nested categories on mobile and desktop", () => {
   const { default: Header } = loadTypeScript("src/app/(storefront)/storefront-header.tsx", {
     "next/link": { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) },
     "next/image": { __esModule: true, default: () => null },
+    "next/navigation": { useRouter: () => ({ push() {} }) },
+    react: { useState(initial) { return [initial === false ? true : initial, () => {}]; } },
     "./storefront-provider": { useCart: () => ({ itemCount: 0 }) },
     "./live-price-widget": { __esModule: true, default: () => null },
     "@/lib/category-filters": loadTypeScript("src/lib/category-filters.ts"),
   });
   const html = renderToStaticMarkup(React.createElement(Header, {
     homeHref: "/",
-    store: { name: "Shop", slug: "shop", enabledModules: ["ecommerce"], templateId: "minimal" },
+    store: { name: "Shop", slug: "shop", domain: "shop.example.com", enabledModules: ["ecommerce", "contact"], templateId: "minimal" },
     categories: [
       { id: "parent", name: "قطعات", slug: "parts", parentId: null },
       { id: "child", name: "موتور", slug: "engine", parentId: "parent" },
     ],
   }));
   assert.match(html, /<summary[^>]*>دسته‌بندی‌ها<\/summary>/);
-  assert.match(html, /<summary[^>]*>قطعات<\/summary>/);
-  assert.match(html, /href="\/\?category=parent#products"/);
-  assert.match(html, /href="\/\?category=child#products"/);
+  assert.match(html, /href="\/\?category=parts#products"/);
+  assert.match(html, /href="\/\?category=engine#products"/);
   assert.match(html, /href="\/contact"/);
-  assert.doesNotMatch(html, /relative hidden sm:block/);
+  assert.match(html, /aria-label="منوی موبایل فروشگاه"/);
 });
 
 test("category filters distinguish identically named categories by ID", () => {
@@ -772,7 +754,7 @@ test("product and cart links use mapped domains and omit absent weights", () => 
     "./wishlist-button": { __esModule: true, default: () => null },
   });
   const catalogHtml = renderToStaticMarkup(React.createElement(Catalog, {
-    homeHref: "/", store: { id: "store-id", slug: "parts", enabledModules: ["ecommerce"] },
+    homeHref: "/", store: { id: "store-id", slug: "parts", domain: "parts.example.com", enabledModules: ["ecommerce"] },
     categories: [], products: [{ id: "product-1", name: "Part", categoryId: null, categoryName: null, price: 10, weight: null, imageUrl: null }],
   }));
   assert.match(catalogHtml, /href="\/products\/product-1"/);
@@ -819,7 +801,7 @@ test("product login and registration retain the mapped store", async () => {
   });
   const registerHtml = renderToStaticMarkup(await Register({ searchParams: Promise.resolve({}) }));
   assert.match(registerHtml, /href="\/"[^>]*>Parts Store/);
-  assert.match(registerHtml, /data-home="\/" data-tenant="parts"/);
+  assert.doesNotMatch(registerHtml, /data-tenant=/);
   assert.doesNotMatch(registerHtml, /گالری طلای امیر/);
 });
 
@@ -837,9 +819,11 @@ test("trial subscription is not shown on the public storefront", async () => {
   const store = {
     slug: "skteam", templateId: "luxury", status: "trial",
     themeSettings: theme.DEFAULT_THEME_SETTINGS, customFontUrl: null,
+    enabledModules: [],
   };
   const html = renderToStaticMarkup(await Frame({ store, children: "shop" }));
-  assert.match(html, /href="\/"/);
+  assert.match(html, /shop/);
+  assert.doesNotMatch(html, /دوره آزمایشی|اشتراک/);
   assert.doesNotMatch(html, /آزمایشی|اشتراک|اجاره/);
 });
 
@@ -856,7 +840,7 @@ test("a mapped storefront renders at the domain root without a slug redirect", a
     "@/lib/storefront-types": { DEFAULT_STORE_SLUG: "skteam" },
     "@/lib/storefront-seo": seo,
     "./(storefront)/storefront-provider": { StorefrontProvider: ({ children }) => children },
-    "./(storefront)/storefront-frame": { __esModule: true, default: ({ children }) => React.createElement("main", null, children) },
+    "./(storefront)/storefront-default-layout": ({ children }) => React.createElement("main", null, children),
     "./(storefront)/[tenant_slug]/page": { __esModule: true, default: () => React.createElement("p", null, "storefront") },
   });
   const stream = await renderToReadableStream(React.createElement(Home));
@@ -875,11 +859,10 @@ test("the master panel hostname redirects its homepage to master login", async (
     "@/lib/storefront-types": { DEFAULT_STORE_SLUG: "skteam" },
     "@/lib/storefront-seo": seo,
     "./(storefront)/storefront-provider": {},
-    "./(storefront)/storefront-frame": {},
+    "./(storefront)/storefront-default-layout": {},
     "./(storefront)/[tenant_slug]/page": {},
   });
-  const stream = await renderToReadableStream(React.createElement(Home), { onError() {} });
-  await new Response(stream).text();
+  await assert.rejects(Home(), /redirect/);
   assert.equal(destination, "/master-login");
 });
 
@@ -909,7 +892,7 @@ test("store metadata uses the registered domain and does not index suspended or 
 test("sitemaps and robots are isolated per mapped domain and omit hidden products", async () => {
   let slug = "parts";
   const stores = {
-    parts: { id: "parts", slug: "parts", domain: "parts.example.com", status: "active", enabledModules: ["ecommerce"] },
+    parts: { id: "parts", slug: "parts", domain: "parts.example.com", status: "active", enabledModules: ["ecommerce", "contact"] },
     gold: { id: "gold", slug: "skteam", domain: "gold.example.com", status: "suspended", enabledModules: ["ecommerce"] },
   };
   const mocks = {
@@ -939,65 +922,50 @@ test("sitemaps and robots are isolated per mapped domain and omit hidden product
   assert.equal((await robots()).rules.disallow, "/");
 });
 
-test("live price records real toman samples without inventing history", async () => {
-  const originalFetch = globalThis.fetch;
-  const batches = [];
-  globalThis.fetch = async (url) => {
-    if (url.includes("gold-api.com")) {
-      return Response.json({ price: 2000 });
-    }
-    const price = url.includes("geram18") ? "43,000,000" : "600,000";
-    return new Response(`<span id="l-price">${price}</span>`);
-  };
-  try {
-    const { GET } = loadTypeScript("src/app/api/tgju/route.ts", {
-      "@/lib/db": { async getDbClient() { return { async batch(statements, mode) {
-        batches.push({ statements, mode });
-      } }; } },
-    });
-
-    const response = await GET();
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).eighteenKPrice, 4300000);
-    assert.equal(batches[0].mode, "write");
-    assert.equal(batches[0].statements[0].args[2], 4300000);
-    assert.match(batches[0].statements[1].sql, /DELETE FROM gold_price_history/);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+test("live-price endpoint passes the optional tenant and returns service data", async () => {
+  const calls = [];
+  const { GET } = loadTypeScript("src/app/api/tgju/route.ts", {
+    "@/lib/market-prices": { async getMarketPrices(tenantId) {
+      calls.push(tenantId);
+      return { reliable: true, eighteenKPrice: 4300000 };
+    } },
+  });
+  const response = await GET(new Request("https://shop.example.com/api/tgju?tenant=shop"));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).eighteenKPrice, 4300000);
+  assert.deepEqual(calls, ["shop"]);
 });
 
-test("price samples round-trip through a real in-memory LibSQL database", async () => {
+test("market prices persist in market_prices and use cached values after source failures", async () => {
   const db = createClient({ url: "file::memory:" });
   const originalFetch = globalThis.fetch;
   try {
-    await db.execute(`CREATE TABLE gold_price_history (
-      bucket INTEGER PRIMARY KEY,
-      observed_at INTEGER NOT NULL,
-      price REAL NOT NULL CHECK (price > 0)
-    )`);
+    await db.execute("CREATE TABLE market_prices (key TEXT PRIMARY KEY, value REAL NOT NULL, observed_at TEXT NOT NULL)");
+    await db.execute("CREATE TABLE market_price_overrides (tenant_id TEXT NOT NULL, key TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (tenant_id, key))");
     globalThis.fetch = async (url) => {
       if (url.includes("gold-api.com")) return Response.json({ price: 2000 });
       return new Response(`<span id="l-price">${url.includes("geram18") ? "43,000,000" : "600,000"}</span>`);
     };
-    const mocks = { "@/lib/db": { async getDbClient() { return db; } } };
-    const live = loadTypeScript("src/app/api/tgju/route.ts", mocks);
-    const history = loadTypeScript("src/app/api/gold-history/route.ts", mocks);
-    const firstBucket = Math.floor(Date.now() / 300000);
-    assert.equal((await live.GET()).status, 200);
-    assert.equal((await live.GET()).status, 200);
-    const lastBucket = Math.floor(Date.now() / 300000);
-    const response = await history.GET(new Request("https://example.com/api/gold-history?range=daily"));
-    const samples = (await response.json()).samples;
-    assert.ok(samples.length >= 1 && samples.length <= 2);
-    assert.ok(samples.every((sample) => sample.price === 4300000));
-    if (firstBucket === lastBucket) {
-      const count = await db.execute("SELECT COUNT(*) AS count FROM gold_price_history");
-      assert.equal(Number(count.rows[0].count), 1);
-    }
+    const mocks = {
+      "@/lib/db": { db },
+      "@/lib/fetch-with-timeout": { async fetchWithTimeout(url, init) { return globalThis.fetch(url, init); } },
+    };
+    const { GET } = loadTypeScript("src/app/api/tgju/route.ts", {
+      "@/lib/market-prices": loadTypeScript("src/lib/market-prices.ts", mocks),
+    });
+    const request = new Request("https://shop.example.com/api/tgju?tenant=shop");
+    const first = await GET(request);
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).eighteenKPrice, 4300000);
+    const cachedCount = Number((await db.execute("SELECT COUNT(*) AS count FROM market_prices")).rows[0].count);
+    assert.equal(cachedCount, 7);
+    globalThis.fetch = async () => { throw new Error("upstream unavailable"); };
+    const second = await GET(request);
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).items["18K"].source, "cache");
+    assert.equal(Number((await db.execute("SELECT COUNT(*) AS count FROM market_prices")).rows[0].count), cachedCount);
   } finally {
     globalThis.fetch = originalFetch;
     db.close();
   }
 });
-

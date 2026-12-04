@@ -9,7 +9,7 @@ import {
   type StorefrontStore,
 } from "@/lib/storefront-types";
 import { filterModulesForBusiness } from "@/lib/business-categories";
-import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
+import { isValidTenantDomain, normalizeTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
@@ -181,7 +181,11 @@ export async function getStoreBySlug(
 
 export async function getStoreSlugByDomain(host: string): Promise<string | null> {
   try {
-    const normalizedHost = normalizeTenantHost(host);
+    if (/[/?#]/.test(host)) return null;
+    const normalizedHost = normalizeTenantDomain(host)
+      .replace(/^https?:\/\//i, "")
+      .replace(/:\d+$/, "")
+      .replace(/\.$/, "");
     return isValidTenantDomain(normalizedHost)
       ? await resolveTenantDomain(normalizedHost)
       : null;

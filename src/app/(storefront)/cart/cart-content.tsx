@@ -4,13 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { DEFAULT_STORE_SLUG } from "@/lib/storefront-types";
 import { continueToCheckout } from "../checkout/actions";
-import { useCart } from "../storefront-provider";
+import { useCart, type CartItem } from "../storefront-provider";
 import { useTerminology } from "@/config/terminology-context";
 import { useActionState, useEffect } from "react";
 import { validateCoupon, type CouponActionState } from "./coupon-actions";
 import { useMarketPrice } from "../market-price-context";
 
-export default function CartContent() {
+export default function CartContent({ domainSlug }: { domainSlug?: string }) {
   const {
     items,
     itemCount,
@@ -67,7 +67,7 @@ export default function CartContent() {
               >
                 <Link
                   className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[var(--color-surface)] sm:h-28 sm:w-28"
-                  href={`/${item.tenantSlug}/products/${item.productId}`}
+                  href={cartProductHref(item, domainSlug)}
                 >
                   {item.imageUrl ? (
                     <Image
@@ -88,7 +88,7 @@ export default function CartContent() {
                   <div className="min-w-0">
                     <Link
                       className="line-clamp-1 text-sm font-semibold hover:text-[var(--color-primary)]"
-                      href={`/${item.tenantSlug}/products/${item.productId}`}
+                      href={cartProductHref(item, domainSlug)}
                     >
                       {item.name}
                     </Link>
@@ -147,10 +147,12 @@ export default function CartContent() {
             <h2 className="text-base font-semibold">خلاصه سفارش</h2>
             <div className="mt-5 space-y-3 border-b border-[var(--color-border)]/[0.07] pb-5 text-sm">
               <SummaryLine label={`تعداد ${t("products")}`} value={itemCount.toLocaleString("fa-IR")} />
-              <SummaryLine
-                label="وزن کل"
-                value={`${totalWeight.toLocaleString("fa-IR")} گرم`}
-              />
+              {totalWeight > 0 ? (
+                <SummaryLine
+                  label="وزن کل"
+                  value={`${totalWeight.toLocaleString("fa-IR")} گرم`}
+                />
+              ) : null}
             </div>
             <div className="flex items-center justify-between gap-3 py-5">
               <span className="text-sm text-[var(--color-muted)]">جمع کل</span>
@@ -178,7 +180,7 @@ export default function CartContent() {
             </form>
             <Link
               className="mt-4 block text-center text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]"
-              href={`/${items[0].tenantSlug}`}
+              href={domainSlug === items[0].tenantSlug ? "/" : `/${encodeURIComponent(items[0].tenantSlug)}`}
             >
               بازگشت به فروشگاه
             </Link>
@@ -195,7 +197,7 @@ export default function CartContent() {
           </p>
           <Link
             className="mt-6 inline-flex rounded-xl bg-[var(--color-primary)] px-5 py-3 text-sm font-semibold text-[var(--color-bg)] hover:bg-[var(--color-primary)]"
-            href={`/${DEFAULT_STORE_SLUG}`}
+            href={domainSlug ? "/" : `/${DEFAULT_STORE_SLUG}`}
           >
             {t("backToCatalog")}
           </Link>
@@ -216,4 +218,11 @@ function SummaryLine({ label, value }: { label: string; value: string }) {
 
 function formatPrice(value: number): string {
   return `${value.toLocaleString("fa-IR")} تومان`;
+}
+
+function cartProductHref(item: CartItem, domainSlug?: string): string {
+  const productPath = `/products/${encodeURIComponent(item.productId)}`;
+  return domainSlug === item.tenantSlug
+    ? productPath
+    : `/${encodeURIComponent(item.tenantSlug)}${productPath}`;
 }
