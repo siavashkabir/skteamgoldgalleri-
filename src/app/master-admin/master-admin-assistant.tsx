@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+type TenantOption = { id: string; name: string; domain: string | null };
+type Attachment = { path: string; url: string; name: string; contentType: string; size: number };
+type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: Attachment[] };
+type Proposal = {
+  tenant?: Record<string, unknown>;
+  categories?: Array<Record<string, unknown>>;
+  products?: Array<Record<string, unknown>>;
+};
+
+type Props = {
+  tenants?: TenantOption[];
+  tenantId?: string;
+  tenantName?: string;
+  lockedTenant?: boolean;
+  compact?: boolean;
+};
+
+const endpoint = "/api/master-admin/assistant";
+const acceptedMedia = "image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm";
+
+export default function MasterAdminAssistant({
+  tenants = [],
+  tenantId: fixedTenantId,
+  tenantName,
+  lockedTenant = Boolean(fixedTenantId),
+  compact = false,
+}: Props) {
+  const [selectedTenantId, setSelectedTenantId] = useState(fixedTenantId ?? "");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [value, setValue] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [undoAvailable, setUndoAvailable] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, pending, proposal]);
+
+  useEffect(() => {
+    if (!selectedTenantId) {
+      return;
+    }
+    fetch(`${endpoint}?tenantId=${encodeURIComponent(selectedTenantId)}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data: { undoAvailable?: boolean } | null) => setUndoAvailable(Boolean(data?.undoAvailable)))
+      .catch(() => setUndoAvailable(false));
+  }, [selectedTenantId]);
+
+  async function send() {
+    const text = value.trim();
+    if ((!text && !attachments.length) || pending) return;
+    const next = [...messages, { role: "user" as const, content: text, ...(attachments.length ? { attachments } : {}) }];
+    setMessages(next);
+    setValue("");
+    setAttachments([]);
+    setPending(true);
+    setError("");
+    setNotice("");
+    setProposal(null);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "chat", tenantId: selectedTenantId || null, messages: next }),
+      });
+      const data = await response.json() as { error?: string; message?: string; proposal?: Proposal | null };
+      if (!response.ok || !data.message) throw new Error(data.error || "پاسخ دستیار دریافت نشد.");
+      setMessages((current) => [...current, { role: "assistant", content: data.message! }]);
+      setProposal(data.proposal ?? null);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "ارسال پیام ناموفق بود.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length || pending) return;
+    if (!selectedTenantId) {
+      setError("برای پیوست فایل ابتدا فروشگاه هدف را انتخاب کن.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.set("action", "upload_media");
+        form.set("tenantId", selectedTenantId);
+        form.set("file", file);
+        const response = await fetch(endpoint, { method: "POST", body: form });
+        const data = await response.json() as { error?: string; attachment?: Attachment };
+        if (!response.ok || !data.attachment) throw new Error(data.error || "بارگذاری پیوست ناموفق بود.");
+        setAttachments((current) => [...current, data.attachment!]);
+      }
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "بارگذاری پیوست ناموفق بود.");
+    } finally {
+      setPending(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function apply() {
+    if (!proposal || !selectedTenantId || pending) return;
+    setPending(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "apply", tenantId: selectedTenantId, proposal }),
+      });
+      const data = await response.json() as { error?: string; summary?: string[] };
+      if (!response.ok) throw new Error(data.error || "اعمال تغییرها ناموفق بود.");
+      setNotice(`تغییرها اعمال شدند: ${(data.summary ?? []).join("، ")}`);
+      setMessages((current) => [...current, { role: "assistant", content: "تغییرهای تأییدشده ذخیره شدند. اگر نتیجه مناسب نبود، می‌توانی آخرین تغییر AI را برگردانی." }]);
+      setProposal(null);
+      setUndoAvailable(true);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "اعمال تغییرها ناموفق بود.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function undo() {
+    if (!selectedTenantId || pending) return;
+    if (!window.confirm("آخرین مجموعه تغییرهایی که دستیار AI برای این فروشگاه اعمال کرده برگردد؟ تغییرهای دستیِ بعد از آن دست‌نخورده می‌مانند.")) return;
+    setPending(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "undo", tenantId: selectedTenantId }),
+      });
+      const data = await response.json() as { error?: string; summary?: string[] };
+      if (!response.ok) throw new Error(data.error || "بازگردانی انجام نشد.");
+      setUndoAvailable(false);
+      setNotice(`آخرین تغییر AI برگردانده شد: ${(data.summary ?? []).join("، ")}`);
+      setMessages((current) => [...current, { role: "assistant", content: "آخرین تغییر AI با موفقیت به وضعیت قبلی برگشت." }]);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "بازگردانی انجام نشد.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const currentTenant = tenants.find((tenant) => tenant.id === selectedTenantId);
+  const title = tenantName ?? currentTenant?.name ?? "همه فروشگاه‌های ثبت‌شده";
+
+  return (
+    <section className={`rounded-2xl border border-[#d6ad56]/20 bg-[#171716] ${compact ? "p-4" : "p-5 sm:p-6"}`}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[#e9e5db]">دستیار هوشمند مستر ادمین</h3>
+          <p className="mt-1 text-xs leading-5 text-[#858378]">
+            {lockedTenant ? `گفتگو فقط درباره فروشگاه «${tenantName ?? "انتخاب‌شده"}» است.` : "یک فروشگاه را انتخاب کن تا دستیار فقط اطلاعات همان فروشگاه را بخواند و تغییر دهد."}
+          </p>
+        </div>
+        {undoAvailable && selectedTenantId ? (
+          <button className="rounded-lg border border-amber-300/30 px-3 py-2 text-xs text-amber-200 hover:bg-amber-300/[0.08] disabled:opacity-50" disabled={pending} onClick={() => void undo()} type="button">
+            ↶ برگرداندن آخرین تغییر AI
+          </button>
+        ) : null}
+      </div>
+
+      {!lockedTenant ? (
+        <label className="mb-4 block text-xs text-[#c5c1b6]">
+          فروشگاه هدف
+          <select
+            className="mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60"
+            onChange={(event) => {
+              setSelectedTenantId(event.target.value);
+              setMessages([]);
+              setProposal(null);
+              setAttachments([]);
+              setNotice("");
+            }}
+            value={selectedTenantId}
+          >
+            <option value="">گفت‌وگوی عمومی مستر (بدون اعمال تغییر)</option>
+            {tenants.map((tenant) => (
+              <option key={tenant.id} value={tenant.id}>{tenant.name}{tenant.domain ? ` — ${tenant.domain}` : ""}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      <div className={`mb-3 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#10100f] p-3 ${compact ? "h-64" : "h-80"}`} aria-live="polite">
+        {!messages.length ? (
+          <p className="rounded-lg bg-white/[0.035] p-3 text-sm leading-6 text-[#969387]">
+            {selectedTenantId
+              ? `سلام؛ برای «${title}» چه تغییری لازم است؟ مثلاً متن ویترین، رنگ پوسته، دسته‌بندی یا توضیحات یک محصول.`
+              : "برای گفتگو درباره یک فروشگاه، ابتدا فروشگاه هدف را انتخاب کن. دستورهای ثابت و شخصیت این دستیار در بخش تنظیمات AI مستر ذخیره می‌شود."}
+          </p>
+        ) : null}
+        <div className="space-y-3">
+          {messages.map((message, index) => (
+            <div className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "mr-auto bg-[#d6ad56]/15 text-[#f3e4bd]" : "ml-auto bg-white/[0.06] text-[#e5e0d4]"}`} key={`${index}-${message.role}`}>
+              {message.content}
+              {message.attachments?.length ? <div className="mt-2 space-y-2">{message.attachments.map((file) => (
+                <div className="rounded-lg bg-black/20 p-2" key={file.path}>
+                  {file.contentType.startsWith("image/") ? <a href={file.url} target="_blank" rel="noreferrer"><img alt={file.name} className="max-h-40 max-w-full rounded-md object-contain" src={file.url} /></a>
+                    : file.contentType.startsWith("video/") ? <video className="max-h-40 max-w-full rounded-md" controls src={file.url} />
+                      : file.contentType.startsWith("audio/") ? <audio className="max-w-full" controls src={file.url} />
+                        : null}
+                  <p className="mt-1 text-[10px] text-[#aaa79b]">{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB</p>
+                </div>
+              ))}</div> : null}
+            </div>
+          ))}
+          {pending ? <p className="ml-auto w-fit rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-[#aaa79b]">در حال بررسی…</p> : null}
+          <div ref={endRef} />
+        </div>
+      </div>
+
+      {proposal ? (
+        <div className="mb-3 rounded-xl border border-[#d6ad56]/25 bg-[#d6ad56]/[0.04] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#e2c16d]">پیش‌نمایش تغییرهای پیشنهادی</p>
+            <span className="text-[10px] text-[#969387]">هیچ‌چیز تا تأیید تو ذخیره نمی‌شود.</span>
+          </div>
+          <ProposalPreview proposal={proposal} />
+          <button className="mt-3 h-10 rounded-lg bg-[#d6ad56] px-4 text-xs font-semibold text-[#211a0d] disabled:opacity-50" disabled={pending || !selectedTenantId} onClick={() => void apply()} type="button">
+            {pending ? "در حال اعمال…" : "تأیید و اعمال این تغییرها"}
+          </button>
+        </div>
+      ) : null}
+
+      {error ? <p className="mb-2 text-xs text-red-300" role="alert">{error}</p> : null}
+      {notice ? <p className="mb-2 text-xs text-emerald-300" role="status">{notice}</p> : null}
+      {attachments.length ? <div className="mb-2 flex flex-wrap gap-2">{attachments.map((file) => (
+        <span className="flex items-center gap-2 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-[#c5c1b6]" key={file.path}>
+          {file.name} <button aria-label={`حذف ${file.name}`} className="text-red-300" onClick={() => setAttachments((current) => current.filter((item) => item.path !== file.path))} type="button">×</button>
+        </span>
+      ))}</div> : null}
+      <div className="flex items-end gap-2">
+        <input accept={acceptedMedia} className="hidden" multiple onChange={(event) => void uploadFiles(event.target.files)} ref={fileInputRef} type="file" />
+        <button aria-label="افزودن تصویر، ویدیو یا صوت" className="h-11 shrink-0 rounded-xl border border-white/[0.09] px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || !selectedTenantId} onClick={() => fileInputRef.current?.click()} type="button">پیوست</button>
+        <textarea
+          aria-label="پیام برای دستیار مستر"
+          className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2.5 text-sm text-[#f5f2e9] outline-none placeholder:text-[#77766e] focus:border-[#d6ad56]/60"
+          disabled={pending}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder={selectedTenantId ? "دستور تغییر را بنویس… (Enter برای ارسال)" : "برای اعمال تغییر ابتدا فروشگاه را انتخاب کن…"}
+          rows={2}
+          value={value}
+        />
+        <button className="h-11 shrink-0 rounded-xl bg-[#d6ad56] px-4 text-sm font-semibold text-[#211a0d] disabled:opacity-50" disabled={pending || (!value.trim() && !attachments.length)} onClick={() => void send()} type="button">
+          ارسال
+        </button>
+      </div>
+      <p className="mt-2 text-[10px] leading-5 text-[#77766e]">
+        تصویر برای مدل انتخاب‌شده ارسال می‌شود؛ ویدیو و صوت فعلاً فقط امن پیوست و پخش می‌شوند و تحلیل محتوایشان تضمین‌شده نیست. تولید مدیای خروجی در این رابط فعال نیست.
+      </p>
+    </section>
+  );
+}
+
+function ProposalPreview({ proposal }: { proposal: Proposal }) {
+  const labels: Record<string, string> = {
+    name: "نام فروشگاه",
+    description: "توضیحات فروشگاه",
+    heroTitle: "عنوان ویترین",
+    heroSubtitle: "زیرعنوان ویترین",
+    businessType: "نوع کسب‌وکار",
+    templateId: "قالب",
+    theme: "رنگ و پوسته",
+    categories: "دسته‌بندی‌ها",
+    products: "محصولات",
+  };
+  const count = Object.keys(proposal.tenant ?? {}).length + (proposal.categories?.length ?? 0) + (proposal.products?.length ?? 0);
+  return (
+    <div className="mt-3 space-y-2 text-xs text-[#c5c1b6]">
+      {proposal.tenant ? Object.entries(proposal.tenant).map(([key, value]) => (
+        <p className="rounded-lg bg-black/20 px-3 py-2" key={key}>
+          <span className="font-semibold text-[#e2c16d]">{labels[key] ?? key}:</span> {formatValue(value)}
+        </p>
+      )) : null}
+      {proposal.categories?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.categories.length.toLocaleString("fa-IR")} تغییر در دسته‌بندی‌ها</p> : null}
+      {proposal.products?.length ? <p className="rounded-lg bg-black/20 px-3 py-2">{proposal.products.length.toLocaleString("fa-IR")} تغییر در محصولات</p> : null}
+      {!count ? <p>پیشنهادی برای نمایش وجود ندارد.</p> : null}
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-black/25 p-3 text-[10px] leading-5 text-[#aaa79b]" dir="auto">{JSON.stringify(proposal, null, 2)}</pre>
+    </div>
+  );
+}
+
+function formatValue(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}

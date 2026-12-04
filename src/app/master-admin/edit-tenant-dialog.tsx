@@ -12,6 +12,7 @@ import BusinessModulesFields from "./business-modules-fields";
 import TenantFormTabs from "./tenant-form-tabs";
 import ThemeSettingsFields from "./theme-settings-fields";
 import { useHistoryDialog } from "./use-history-dialog";
+import MasterAdminAssistant from "./master-admin-assistant";
 
 type Props = {
   categories: BusinessCategoryOption[];
@@ -241,6 +242,15 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                     ),
                   }}
                 </TenantFormTabs>
+
+                <div className="mt-6 border-t border-white/[0.07] pt-6">
+                  <MasterAdminAssistant
+                    compact
+                    lockedTenant
+                    tenantId={tenant.id}
+                    tenantName={tenant.name}
+                  />
+                </div>
 
                 {state.error ? <p className="mt-5 rounded-xl border border-red-400/20 bg-red-400/[0.07] px-4 py-3 text-sm text-red-200" role="alert">{state.error}</p> : null}
                 {state.success ? <p className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.07] px-4 py-3 text-sm text-emerald-200" role="status">{state.success}</p> : null}

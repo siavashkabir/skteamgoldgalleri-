@@ -40,6 +40,11 @@ import {
   saveTenantProvider,
 } from "@/lib/ai-gateway";
 import { isValidTenantDomain, normalizeTenantDomain } from "@/lib/tenant-domain";
+import {
+  MASTER_AI_CAPABILITIES,
+  MASTER_AI_SETTINGS_KEY,
+  parseMasterAiSettings,
+} from "@/lib/master-ai-settings";
 
 export type TenantActionState = {
   error?: string;
@@ -591,11 +596,15 @@ export async function savePlatformAiSettings(
   const apiKey = readText(formData, "platform_ai_api_key");
   const baseUrl = readText(formData, "platform_ai_base_url");
   const model = readText(formData, "platform_ai_model");
+  const mediaModel = readText(formData, "platform_ai_media_model");
+  const codingModel = readText(formData, "platform_ai_coding_model");
   const enabled = formData.get("platform_ai_enabled") === "on";
   if (
     apiKey.length > 500 ||
     (apiKey && !apiKey.startsWith("sk-apx")) ||
     (!model || (model !== APINEX_AUTO_MODEL && model.length > 200)) ||
+    mediaModel.length > 200 ||
+    codingModel.length > 200 ||
     !isHttpUrl(baseUrl)
   ) {
     return {
@@ -611,6 +620,8 @@ export async function savePlatformAiSettings(
       apiKey: apiKey || undefined,
       baseUrl,
       model,
+      mediaModel: mediaModel || undefined,
+      codingModel: codingModel || undefined,
       priority: 0,
       enabled,
     });
@@ -626,6 +637,50 @@ export async function savePlatformAiSettings(
   return {
     success: "کلید APInex برای همه فروشگاه‌ها با موفقیت ذخیره شد.",
   };
+}
+
+export async function saveMasterAiSettings(
+  _previousState: TenantActionState,
+  formData: FormData,
+): Promise<TenantActionState> {
+  await getSuperAdminContext();
+  const assistantName = readText(formData, "master_ai_name");
+  const personality = readText(formData, "master_ai_personality");
+  const instructions = readText(formData, "master_ai_instructions");
+  const temperature = Number(readText(formData, "master_ai_temperature"));
+  const maxTokens = Number(readText(formData, "master_ai_max_tokens"));
+  const selectedCapabilities = formData
+    .getAll("master_ai_capability")
+    .filter((item): item is string => typeof item === "string");
+
+  if (
+    !assistantName || assistantName.length > 80 ||
+    personality.length > 2000 || instructions.length > 8000 ||
+    !Number.isFinite(temperature) || temperature < 0 || temperature > 1 ||
+    !Number.isInteger(maxTokens) || maxTokens < 300 || maxTokens > 4000 ||
+    selectedCapabilities.some(
+      (item) => !(MASTER_AI_CAPABILITIES as readonly string[]).includes(item),
+    )
+  ) {
+    return { error: "تنظیمات دستیار مستر معتبر نیست؛ محدوده‌ها را بررسی کنید." };
+  }
+
+  const settings = parseMasterAiSettings({
+    enabled: formData.get("master_ai_enabled") === "on",
+    assistantName,
+    personality,
+    instructions,
+    capabilities: selectedCapabilities,
+    temperature,
+    maxTokens,
+  });
+  await db.execute({
+    sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    args: [MASTER_AI_SETTINGS_KEY, JSON.stringify(settings)],
+  });
+  revalidatePath("/master-admin");
+  return { success: "شخصیت و دستورهای دستیار مستر ادمین ذخیره شد." };
 }
 
 export async function pingPlatformAiProvider(input: {

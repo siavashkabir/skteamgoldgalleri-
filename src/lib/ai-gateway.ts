@@ -12,9 +12,13 @@ import { APINEX_AUTO_MODEL } from "@/lib/tenant-ai";
 
 export const AI_PROVIDER_IDS = ["groq", "mistral", "openrouter", "custom"] as const;
 export type AiProviderId = (typeof AI_PROVIDER_IDS)[number];
+export type AiTaskPurpose = "chat" | "media" | "coding";
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | ChatContentPart[];
 };
 
 export type AiProviderConfig = {
@@ -24,6 +28,8 @@ export type AiProviderConfig = {
   model: string;
   priority: number;
   enabled: boolean;
+  mediaModel?: string;
+  codingModel?: string;
 };
 
 export type PlatformAiProviderSummary = {
@@ -34,6 +40,8 @@ export type PlatformAiProviderSummary = {
   priority: number;
   enabled: boolean;
   hasKey: boolean;
+  mediaModel: string;
+  codingModel: string;
 };
 
 const PLATFORM_AI_SETTINGS_PREFIX = "platform_ai_provider_";
@@ -191,6 +199,8 @@ export async function getPlatformAiProvider(
     priority: provider?.priority ?? AI_PROVIDER_IDS.indexOf(providerId),
     enabled: provider?.enabled ?? false,
     hasKey: Boolean(provider?.apiKey),
+    mediaModel: provider?.mediaModel ?? "",
+    codingModel: provider?.codingModel ?? "",
   };
 }
 
@@ -201,6 +211,8 @@ export async function savePlatformAiProvider(input: {
   model: string;
   priority: number;
   enabled: boolean;
+  mediaModel?: string;
+  codingModel?: string;
 }) {
   const existing = await loadPlatformProvider(input.provider);
   const apiKey = input.apiKey?.trim() || existing?.apiKey;
@@ -217,6 +229,8 @@ export async function savePlatformAiProvider(input: {
     model: input.model,
     priority: input.priority,
     enabled: input.enabled,
+    mediaModel: input.mediaModel?.trim() || undefined,
+    codingModel: input.codingModel?.trim() || undefined,
   } satisfies AiProviderConfig;
   await db.execute({
     sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
@@ -288,6 +302,47 @@ export async function generateWithFallback(
   throw new AiGatewayError(
     "ALL_PROVIDERS_FAILED",
     "هیچ ارائه‌دهنده‌ای پاسخ نداد.",
+    errors,
+  );
+}
+
+export async function generateWithPlatformFallback(
+  messages: ChatMessage[],
+  options: { temperature?: number; maxTokens?: number; purpose?: AiTaskPurpose } = {},
+) {
+  const providers = (await loadPlatformProviders())
+    .filter((provider) => provider.enabled && provider.apiKey)
+    .sort((left, right) => left.priority - right.priority);
+  if (!providers.length) {
+    throw new AiGatewayError(
+      "NO_PLATFORM_PROVIDERS",
+      "ارائه‌دهنده هوش مصنوعی سراسری برای دستیار مستر ادمین فعال نیست.",
+    );
+  }
+
+  const errors: string[] = [];
+  for (const provider of providers) {
+    try {
+      const selectedModel = options.purpose === "media"
+        ? provider.mediaModel
+        : options.purpose === "coding"
+          ? provider.codingModel
+          : undefined;
+      const result = await callProviderWithModelFallback(
+        selectedModel ? { ...provider, model: selectedModel } : provider,
+        messages,
+        options,
+      );
+      return { content: result.content, provider: provider.id, model: result.model };
+    } catch (error) {
+      errors.push(
+        `${provider.id}: ${error instanceof Error ? error.message : "خطای نامشخص"}`,
+      );
+    }
+  }
+  throw new AiGatewayError(
+    "ALL_PLATFORM_PROVIDERS_FAILED",
+    "هیچ ارائه‌دهنده سراسری برای دستیار مستر ادمین پاسخ نداد.",
     errors,
   );
 }

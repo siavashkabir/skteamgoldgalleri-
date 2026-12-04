@@ -12,6 +12,8 @@ import EditTenantDialog from "./edit-tenant-dialog";
 import PlatformSettingsForm from "./platform-settings-form";
 import PlatformAiSettingsForm from "./platform-ai-settings-form";
 import GlobalBannerForm from "./global-banner-form";
+import MasterAiSettingsForm from "./master-ai-settings-form";
+import MasterAdminAssistant from "./master-admin-assistant";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
 import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
@@ -24,6 +26,7 @@ import {
   type TenantAiProvider,
 } from "@/lib/tenant-ai";
 import { getPlatformAiProvider } from "@/lib/ai-gateway";
+import { parseMasterAiSettings } from "@/lib/master-ai-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -106,6 +109,9 @@ async function MasterAdminContent() {
   ]);
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
+  );
+  const masterAiSettings = parseMasterAiSettings(
+    platformSettings.get("master_ai_settings"),
   );
   const aiProvidersByTenant = new Map<string, TenantAiProvider[]>();
   const overrideResult = await db.execute(
@@ -380,12 +386,31 @@ async function MasterAdminContent() {
                 }
                 enabled={platformAiProvider.enabled}
                 hasKey={platformAiProvider.hasKey}
+                mediaModel={platformAiProvider.mediaModel}
                 model={
                   platformAiProvider.hasKey
                     ? platformAiProvider.model
                     : APINEX_AUTO_MODEL
                 }
+                codingModel={platformAiProvider.codingModel}
               />
+            </section>
+
+            <section aria-labelledby="master-ai-heading" className="mb-8">
+              <div className="mb-3">
+                <h2 className="text-base font-semibold" id="master-ai-heading">
+                  دستیار هوشمند پنل مرکزی
+                </h2>
+                <p className="mt-1 text-xs text-[#858378]">
+                  شخصیت و دستورهای مستقل مستر را تنظیم کن؛ دستیار فقط روی فروشگاه انتخاب‌شده کار می‌کند.
+                </p>
+              </div>
+              <MasterAiSettingsForm settings={masterAiSettings} />
+              <div className="mt-4">
+                <MasterAdminAssistant
+                  tenants={tenants.map(({ id, name, domain }) => ({ id, name, domain }))}
+                />
+              </div>
             </section>
 
             <section aria-labelledby="master-tools-heading" className="mb-8">

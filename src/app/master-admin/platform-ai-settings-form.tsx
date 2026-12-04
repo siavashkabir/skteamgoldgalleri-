@@ -23,16 +23,22 @@ export default function PlatformAiSettingsForm({
   hasKey,
   baseUrl,
   model,
+  mediaModel: initialMediaModel,
+  codingModel: initialCodingModel,
 }: {
   enabled: boolean;
   hasKey: boolean;
   baseUrl: string;
   model: string;
+  mediaModel: string;
+  codingModel: string;
 }) {
   const [state, action, pending] = useActionState(savePlatformAiSettings, {});
   const [apiKey, setApiKey] = useState("");
   const [providerUrl, setProviderUrl] = useState(baseUrl);
   const [providerModel, setProviderModel] = useState(model);
+  const [mediaModel, setMediaModel] = useState(initialMediaModel);
+  const [codingModel, setCodingModel] = useState(initialCodingModel);
   const [models, setModels] = useState(DEFAULT_FREE_MODELS);
   const [loadingModels, setLoadingModels] = useState(false);
   const [pinging, setPinging] = useState(false);
@@ -168,6 +174,34 @@ export default function PlatformAiSettingsForm({
           value={providerUrl}
         />
       </label>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <label className="text-sm text-[#c5c1b6]">
+          مدل مدیا (تصویر/صوت/ویدیو)
+          <input
+            className={inputClass}
+            dir="ltr"
+            list="apinex-models"
+            maxLength={200}
+            name="platform_ai_media_model"
+            onChange={(event) => setMediaModel(event.target.value)}
+            placeholder="خالی = مدل گفتگو"
+            value={mediaModel}
+          />
+        </label>
+        <label className="text-sm text-[#c5c1b6]">
+          مدل سرویس‌های برنامه‌نویسی
+          <input
+            className={inputClass}
+            dir="ltr"
+            list="apinex-models"
+            maxLength={200}
+            name="platform_ai_coding_model"
+            onChange={(event) => setCodingModel(event.target.value)}
+            placeholder="خالی = مدل گفتگو"
+            value={codingModel}
+          />
+        </label>
+      </div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button className={buttonClass} disabled={pending} type="submit">
           {pending ? "در حال ذخیره..." : "ذخیره تنظیمات سراسری"}
@@ -201,6 +235,9 @@ export default function PlatformAiSettingsForm({
         این اتصال برای همه فروشگاه‌ها مشترک است. در حالت خودکار، اگر مدل فعلی
         به سقف رایگان، نبود موجودی یا خطای موقت برخورد کند، سامانه مدل رایگان
         بعدی را بدون نیاز به تنظیم دستی امتحان می‌کند.
+      </p>
+      <p className="mt-2 text-xs leading-5 text-[#8f8c81]">
+        مدل مدیا و برنامه‌نویسی در همین کلید سراسری ذخیره می‌شوند؛ خالی گذاشتن هرکدام یعنی استفاده از مدل گفتگو. خودِ دستیار مستر فقط مدیریت فروشگاه‌ها را انجام می‌دهد و قابلیت کدنویسی به آن داده نمی‌شود. پشتیبانی واقعی از هر قالب به قابلیت API و مدل انتخاب‌شده وابسته است.
       </p>
     </form>
   );
