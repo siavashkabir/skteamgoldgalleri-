@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_THEME_SETTINGS, isThemeColor, type ThemeSettings } from "@/lib/theme-settings";
+import { mergeMasterAiProposals } from "@/lib/master-ai-proposal";
 
 type TenantOption = { id: string; name: string; domain: string | null; themeSettings?: ThemeSettings };
 type Attachment = { path: string; url: string; name: string; contentType: string; size: number };
@@ -167,17 +168,21 @@ export default function MasterAdminAssistant({
     setPending(true);
     setError("");
     setNotice("");
-    setProposal(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", tenantId: requestTenantId || null, messages: next.slice(-12) }),
+        body: JSON.stringify({
+          action: "chat",
+          tenantId: requestTenantId || null,
+          messages: next.slice(-12),
+          ...(proposal ? { currentProposal: proposal } : {}),
+        }),
       });
       const data = await response.json() as { error?: string; message?: string; proposal?: Proposal | null };
       if (!response.ok || !data.message) throw new Error(data.error || "پاسخ دستیار دریافت نشد.");
       setMessages((current) => [...current, { role: "assistant", content: data.message! }]);
-      setProposal(data.proposal ?? null);
+      setProposal((current) => mergeMasterAiProposals(current, data.proposal ?? null));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "ارسال پیام ناموفق بود.");
     } finally {

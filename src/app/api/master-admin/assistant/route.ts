@@ -235,9 +235,24 @@ export async function POST(request: Request) {
       return Response.json({ error: "فروشگاه انتخاب‌شده پیدا نشد." }, { status: 404 });
     }
 
+    const currentProposal = body.currentProposal;
+    if (currentProposal !== undefined && currentProposal !== null) {
+      try {
+        assertAllowedCapabilities(currentProposal, settings.capabilities);
+      } catch (error) {
+        return Response.json(
+          { error: error instanceof Error ? error.message : "پیش‌نویس فعلی معتبر نیست." },
+          { status: 400 },
+        );
+      }
+      if (JSON.stringify(currentProposal).length > 16000) {
+        return Response.json({ error: "پیش‌نویس برای اصلاح بیش از حد بزرگ است." }, { status: 400 });
+      }
+    }
+
     const system: ChatMessage = {
       role: "system",
-      content: buildSystemPrompt(settings, tenant),
+      content: buildSystemPrompt(settings, tenant, currentProposal),
     };
     const aiMessages = await toAiMessages(messages, tenantId, admin.userId);
     const purpose = messages.some((message) => message.attachments?.some((item) => item.contentType.startsWith("image/")))
@@ -267,6 +282,7 @@ export async function POST(request: Request) {
 function buildSystemPrompt(
   settings: Awaited<ReturnType<typeof getMasterAiSettings>>,
   tenant: Awaited<ReturnType<typeof readTenant>>,
+  currentProposal?: unknown,
 ) {
   const capabilities = settings.capabilities.map((item) => capabilityLabels[item]);
   const tenantContext = tenant
@@ -279,12 +295,16 @@ function buildSystemPrompt(
     "تو دستیار مدیریتی داده‌محور هستی، نه دستیار برنامه‌نویسی. هرگز کد، SQL، HTML، اسکریپت یا تغییر فایل تولید/اجرا نکن.",
     `حوزه‌های مجاز: ${capabilities.join("، ") || "هیچ‌کدام"}. خارج از این حوزه‌ها فقط توضیح بده و عملیات پیشنهاد نکن.`,
     "هر درخواست تغییردهنده را ابتدا به صورت پیش‌نویس ارائه کن. هیچ تغییری را خودت ذخیره نکن. برای داده‌های نامعلوم سؤال بپرس؛ قیمت، موجودی، مشخصات، اطلاعات مالک یا اطلاعات حقوقی را حدس نزن.",
-    "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر کاربر فقط سؤال دارد، proposal را null بگذار.",
+    "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر پیش‌نویس قبلی وجود ندارد و کاربر فقط سؤال دارد، proposal را null بگذار.",
+    "اگر پیش‌نویس فعلی ارائه شده و کاربر می‌خواهد آن را اصلاح کند، نسخهٔ کاملِ به‌روزشده را در proposal برگردان؛ تغییرهای قبلی را که کاربر نخواسته عوض شوند حفظ کن. اگر پاسخ تازه proposal ندارد، پیش‌نویس قبلی باید در رابط باقی بماند. پیش‌نویس موجود هنوز اعمال یا ذخیره نشده است.",
     "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلیدهای مجاز متن: مقدار}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
     "برای ساخت محصول جدید، نام و قیمت باید صریحاً معلوم باشد؛ اگر قیمت معلوم نیست پیشنهاد نده و سؤال کن. محصول جدید به‌طور پیش‌فرض پنهان می‌ماند تا مدیر تصمیم بگیرد نمایش داده شود.",
     "هرگز عملیات حذف، انتشار مقاله/ریلز، تغییر دامنه، مالک، اشتراک، KYC، کلیدهای AI یا داده‌های سفارش/مشتری پیشنهاد نکن. در درخواست ایجاد فروشگاه، کاربر را به فرم «افزودن فروشگاه» راهنمایی کن؛ داده‌های احراز هویت را از مدل درخواست نکن.",
     "کلید، شخصیت و پرامپت دستیار مستر مستقل از AI و پرامپت هر فروشگاه است. از ai_config، ai_custom_prompt، ai_providers یا تاریخچه مشتریان استفاده نکن.",
     tenantContext,
+    currentProposal !== undefined && currentProposal !== null
+      ? `\nپیش‌نویس جاری و اعمال‌نشده برای اصلاح:\n${JSON.stringify(currentProposal)}`
+      : "",
   ].join("\n");
 }
 
