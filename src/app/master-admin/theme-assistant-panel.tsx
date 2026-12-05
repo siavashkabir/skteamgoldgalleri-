@@ -167,6 +167,7 @@ export default function ThemeAssistantPanel({ tenants }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [revision, setRevision] = useState(1);
   const [meta, setMeta] = useState<string | null>(null);
+  const chatRef = useRef<HTMLDivElement | null>(null);
 
   // با تغییر فروشگاه: تم ذخیره‌شده از سرور + پیش‌نویس مرورگر (اگر بود)
   useEffect(() => {
@@ -207,6 +208,12 @@ export default function ThemeAssistantPanel({ tenants }: Props) {
       // حافظهٔ مرورگر در دسترس نیست؛ پیش‌نمایش در همین نشست کار می‌کند
     }
   }, [draftTheme, selected?.id]);
+
+  // اسکرول فقط داخل کادر گفتگو انجام می‌شود تا صفحه زیر دست کاربر نپرد.
+  useEffect(() => {
+    const node = chatRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [entries, busy]);
 
   const pendingChanges = useMemo(
     () => (draftTheme && savedTheme ? summarizeThemeChanges(savedTheme, draftTheme) : []),
@@ -354,10 +361,10 @@ export default function ThemeAssistantPanel({ tenants }: Props) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="flex min-h-[22rem] flex-col rounded-xl border border-white/[0.07] bg-[#10100f] p-3">
-          <div className="mb-2 flex-1 space-y-2 overflow-y-auto pr-1" aria-live="polite">
+        <div className="flex min-h-[22rem] flex-col rounded-xl border border-white/[0.07] bg-[#10100f] p-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]">
+          <div className="mb-2 flex-1 space-y-2 overflow-y-auto pr-1" aria-live="polite" ref={chatRef}>
             {entries.length === 0 ? (
-              <p className="rounded-lg bg-white/[0.03] p-3 text-xs leading-6 text-[#9c9a90]">
+              <p className="rounded-lg bg-white/[0.03] p-3 text-sm leading-7 text-[#9c9a90]">
                 نمونه: «تم سبز زمردی با متن کرم بساز»، «پس‌زمینه را یک درجه تیره‌تر کن»، «رنگ تاکیدی را نقره‌ای کن».
               </p>
             ) : (
@@ -365,14 +372,14 @@ export default function ThemeAssistantPanel({ tenants }: Props) {
                 <div
                   className={
                     entry.role === "user"
-                      ? "ml-6 rounded-lg bg-[#d6ad56]/[0.12] p-3 text-xs leading-6 text-[#f0e7cf]"
-                      : "mr-6 rounded-lg bg-white/[0.04] p-3 text-xs leading-6 text-[#d8d4c8]"
+                      ? "ml-6 rounded-lg bg-[#d6ad56]/[0.12] p-3 text-sm leading-7 text-[#f0e7cf]"
+                      : "mr-6 rounded-lg bg-white/[0.04] p-3 text-sm leading-7 text-[#d8d4c8]"
                   }
                   key={entry.id}
                 >
                   <p>{entry.text}</p>
                   {entry.changes && entry.changes.length > 0 ? (
-                    <ul className="mt-2 space-y-1 text-[11px] text-[#9c9a90]">
+                    <ul className="mt-2 space-y-1 text-xs text-[#9c9a90]">
                       {entry.changes.map((change) => (
                         <li key={change}>• {change}</li>
                       ))}
@@ -393,7 +400,7 @@ export default function ThemeAssistantPanel({ tenants }: Props) {
             }}
           >
             <textarea
-              className="min-h-[2.75rem] flex-1 resize-y rounded-lg border border-white/10 bg-[#151514] px-3 py-2 text-xs leading-6 outline-none focus:border-[#d6ad56]/50 disabled:opacity-60"
+              className="min-h-[2.75rem] flex-1 resize-y rounded-lg border border-white/10 bg-[#151514] px-3 py-2 text-sm leading-7 outline-none focus:border-[#d6ad56]/50 disabled:opacity-60"
               disabled={busy}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
