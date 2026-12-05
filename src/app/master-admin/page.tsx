@@ -5,14 +5,24 @@ import {
   DEFAULT_STORE_SLUG,
   DEFAULT_TENANT_ID,
 } from "@/lib/storefront-types";
+import { getBusinessCategoryOptions } from "@/lib/business-categories";
 import AddTenantDialog from "./add-tenant-dialog";
 import EditTenantDialog from "./edit-tenant-dialog";
+import { StatsGrid } from "./stats-grid";
+import { ToolsGrid } from "./tools-grid";
+import { TenantsTable } from "./tenants-table";
 import PlatformSettingsForm from "./platform-settings-form";
 import GlobalBannerForm from "./global-banner-form";
+import ThemeAssistantPanel from "./theme-assistant-panel";
+import AiSettingsPanel from "./ai-settings-panel";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
 import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 import { parseTenantModules, type TenantModule } from "@/lib/tenant-modules";
+import {
+  parseTenantAiProviders,
+  type TenantAiProvider,
+} from "@/lib/tenant-ai";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +48,12 @@ type Tenant = {
   whatsappUrl: string;
   tomanRate: string;
   themeSettings: ThemeSettings;
+  aiPersonaMode: "site" | "secretary" | "general";
+  aiAllowedTopics: string;
+  aiCustomPrompt: string;
   status: "active" | "trial" | "suspended";
   expiryDate: string;
+  aiProviders: TenantAiProvider[];
 };
 
 type MasterTool = {
@@ -58,22 +72,41 @@ export default function MasterAdminPage() {
 }
 
 async function MasterAdminContent() {
+  const businessCategories = getBusinessCategoryOptions();
   const { email: accountEmail } = await getSuperAdminContext();
 
-  const [result, platformResult, masterSettingsResult, toolsResult] = await Promise.all([
+  const [result, platformResult, masterSettingsResult, toolsResult, aiProvidersResult] = await Promise.all([
     db.execute(`SELECT id, name, domain, owner_email, template_id, created_at, description, logo_url, hero_title,
                        hero_subtitle, phone_numbers, address_text, location_url,
                        instagram_url, telegram_url, whatsapp_url, toman_rate,
                        theme_settings, status, expiry_date, business_type,
-                       enabled_modules, kyc_data
+                       enabled_modules, kyc_data,
+                       ai_persona_mode, ai_allowed_topics, ai_custom_prompt
                 FROM tenants ORDER BY created_at DESC`),
     db.execute("SELECT key, value FROM platform_settings"),
     db.execute("SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1"),
     db.execute('SELECT id, name, url, icon FROM master_tools ORDER BY "order", name'),
+    db.execute(`SELECT tenant_id, provider, enabled,
+                      api_key_encrypted IS NOT NULL AS has_key, model, priority
+                FROM ai_providers ORDER BY priority`),
   ]);
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
   );
+  const aiProvidersByTenant = new Map<string, TenantAiProvider[]>();
+  for (const row of aiProvidersResult.rows) {
+    const tenantId = String(row.tenant_id);
+    const current = aiProvidersByTenant.get(tenantId) ?? [];
+    current.push({
+      provider: row.provider as TenantAiProvider["provider"],
+      enabled: Number(row.enabled) === 1,
+      apiKey: "",
+      hasKey: Number(row.has_key) === 1,
+      model: row.model == null ? "" : String(row.model),
+      priority: Number(row.priority),
+    });
+    aiProvidersByTenant.set(tenantId, current);
+  }
   const tenants: Tenant[] = result.rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -102,8 +135,12 @@ async function MasterAdminContent() {
     whatsappUrl: row.whatsapp_url === null ? "" : String(row.whatsapp_url),
     tomanRate: row.toman_rate === null ? "" : String(row.toman_rate),
     themeSettings: parseThemeSettings(row.theme_settings),
+    aiPersonaMode: row.ai_persona_mode === "secretary" || row.ai_persona_mode === "general" ? row.ai_persona_mode : "site",
+    aiAllowedTopics: row.ai_allowed_topics == null ? "" : String(row.ai_allowed_topics),
+    aiCustomPrompt: row.ai_custom_prompt == null ? "" : String(row.ai_custom_prompt),
     status: row.status === "trial" || row.status === "suspended" ? row.status : "active",
     expiryDate: row.expiry_date === null ? "" : String(row.expiry_date),
+    aiProviders: parseTenantAiProviders(aiProvidersByTenant.get(String(row.id))),
   }));
   const tools: MasterTool[] = toolsResult.rows.map((row) => ({
     id: String(row.id),
@@ -162,6 +199,13 @@ async function MasterAdminContent() {
             >
               ◉
               راهنمای سامانه
+            </Link>
+            <Link
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
+              href="/master-admin/ai-sections"
+            >
+              ✦
+              هوش مصنوعی بخش‌ها
             </Link>
           </nav>
 
@@ -233,52 +277,20 @@ async function MasterAdminContent() {
                   وضعیت فروشگاه‌های متصل به پنل خود را بررسی کنید.
                 </p>
               </div>
-              <AddTenantDialog />
+              <AddTenantDialog categories={businessCategories} />
             </section>
 
-            <section
-              aria-label="آمار کلی"
-              className="mb-8 grid gap-4 sm:grid-cols-2"
-            >
-              <article className="rounded-2xl border border-white/[0.07] bg-[#171716] p-5 sm:p-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-[#99978c]">
-                      فروشگاه‌های ثبت‌شده
-                    </p>
-                    <p className="mt-4 text-3xl font-semibold tabular-nums">
-                      {tenants.length.toLocaleString("fa-IR")}
-                    </p>
-                  </div>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#d6ad56]/[0.10] text-[#d6ad56]">
-                    <StoreIcon />
-                  </span>
-                </div>
-                <p className="mt-4 text-xs text-[#77766e]">
-                  تعداد کل فروشگاه‌های ثبت‌شده در سامانه
-                </p>
-              </article>
-              <article className="rounded-2xl border border-white/[0.07] bg-[#171716] p-5 sm:p-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-sm text-[#99978c]">پایگاه داده</p>
-                    <p className="mt-4 text-2xl font-semibold">Turso</p>
-                  </div>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/[0.08] text-emerald-300">
-                    <DatabaseIcon />
-                  </span>
-                </div>
-                <p className="mt-4 text-xs text-[#77766e]">
-                  اطلاعات فروشگاه‌ها از پایگاه داده خوانده می‌شود
-                </p>
-              </article>
-            </section>
+            <StatsGrid cards={[{
+  title: "فروشگاه‌های ثبت‌شده",
+  value: tenants.length,
+  subtitle: "تعداد کل فروشگاه‌های ثبت‌شده در سامانه"
+}]}/>
 
             <section aria-labelledby="global-banner-heading">
               <h2 className="mb-3 text-base font-semibold" id="global-banner-heading">
                 بنر سراسری فروشگاه‌ها
               </h2>
-              <GlobalBannerForm bannerText={bannerText} />
+              
             </section>
 
             <section aria-labelledby="platform-settings-heading">
@@ -291,157 +303,23 @@ async function MasterAdminContent() {
               />
             </section>
 
-            <section aria-labelledby="master-tools-heading" className="mb-8">
-              <div className="mb-3 flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-semibold" id="master-tools-heading">ابزارهای من</h2>
-                  <p className="mt-1 text-xs text-[#858378]">دسترسی سریع به ابزارهای پرکاربرد پلتفرم</p>
-                </div>
-                <Link
-                  className="rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs font-medium text-[#e2c16d] hover:bg-[#d6ad56]/[0.08]"
-                  href="/master-admin/tools"
-                >
-                  مدیریت ابزارها
-                </Link>
-              </div>
-              {tools.length ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {tools.map((tool) => (
-                    <a
-                      className="group flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-[#171716] p-5 transition hover:border-[#d6ad56]/30 hover:bg-[#1c1c1a]"
-                      href={tool.url}
-                      key={tool.id}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d6ad56]/[0.09] text-2xl">{tool.icon}</span>
-                      <span className="min-w-0">
-                        <span className="block font-medium text-[#e8e5dc]">{tool.name}</span>
-                        <span className="mt-1 block truncate text-xs text-[#858378]" dir="ltr">{tool.url}</span>
-                      </span>
-                    </a>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-2xl border border-white/[0.07] bg-[#171716] p-5 text-sm text-[#858378]">
-                  هنوز ابزاری اضافه نشده است.
-                </p>
-              )}
-            </section>
+            <div className="mb-8">
+              <ThemeAssistantPanel
+                tenants={tenants.map((tenant) => ({
+                  id: tenant.id,
+                  name: tenant.name,
+                  theme: tenant.themeSettings,
+                  aiPersonaMode: tenant.aiPersonaMode,
+                  aiAllowedTopics: tenant.aiAllowedTopics,
+                  aiCustomPrompt: tenant.aiCustomPrompt,
+                }))}
+              />
+              <AiSettingsPanel tenants={tenants} />
+            </div>
 
-            <section
-              className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#171716]"
-              id="tenants"
-            >
-              <div className="flex flex-col justify-between gap-4 border-b border-white/[0.07] px-5 py-5 sm:flex-row sm:items-center sm:px-6">
-                <div>
-                  <h2 className="text-base font-semibold">فروشگاه‌ها</h2>
-                  <p className="mt-1.5 text-xs text-[#858378]">
-                    فهرست فروشگاه‌های ثبت‌شده در سامانه
-                  </p>
-                </div>
-                <span className="w-fit rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-1.5 text-xs text-[#aaa79b]">
-                  {tenants.length.toLocaleString("fa-IR")} فروشگاه
-                </span>
-              </div>
+            <ToolsGrid onToolSelect={() => {}}/>
 
-              {tenants.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-right text-sm">
-                    <thead className="bg-white/[0.02] text-xs text-[#858378]">
-                      <tr>
-                        <th className="px-6 py-4 font-medium">نام فروشگاه</th>
-                        <th className="px-6 py-4 font-medium">دامنه</th>
-                        <th className="px-6 py-4 font-medium">تاریخ ثبت</th>
-                        <th className="px-6 py-4 font-medium">وضعیت</th>
-                        <th className="px-6 py-4 font-medium">شناسه</th>
-                        <th className="px-6 py-4 font-medium">سایت</th>
-                        <th className="px-6 py-4 font-medium">تنظیمات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/[0.055]">
-                      {tenants.map((tenant) => (
-                        <tr
-                          className="transition hover:bg-white/[0.018]"
-                          key={tenant.id}
-                        >
-                          <td className="px-6 py-4">
-                            <span className="flex items-center gap-3">
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d6ad56]/15 bg-[#d6ad56]/[0.07] text-sm font-semibold text-[#d6ad56]">
-                                {tenant.name.slice(0, 1)}
-                              </span>
-                              <span className="font-medium text-[#e8e5dc]">
-                                {tenant.name}
-                                <span className="mt-1 block text-[11px] text-[#858378]" dir="ltr">
-                                  {tenant.ownerEmail}
-                                </span>
-                              </span>
-                            </span>
-                          </td>
-                          <td
-                            className="px-6 py-4 text-left text-xs text-[#aaa79b]"
-                            dir="ltr"
-                          >
-                            {tenant.domain || "—"}
-                          </td>
-                          <td className="px-6 py-4 text-xs text-[#aaa79b]">
-                            {formatDate(tenant.createdAt)}
-                          </td>
-                          <td className="px-6 py-4 text-xs text-[#aaa79b]">
-                            {tenant.status === "active" ? "فعال" : tenant.status === "trial" ? "آزمایشی" : "تعلیق‌شده"}
-                          </td>
-                          <td
-                            className="px-6 py-4 font-mono text-[11px] text-[#77766e]"
-                            dir="ltr"
-                            title={tenant.id}
-                          >
-                            {tenant.id.slice(0, 8)}
-                          </td>
-                          <td className="px-6 py-4">
-                            <Link
-                              className="inline-flex whitespace-nowrap rounded-lg border border-[#d6ad56]/30 px-3 py-2 text-xs font-medium text-[#e2c16d] transition hover:bg-[#d6ad56]/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2bf70]"
-                              href={`/${tenant.id === DEFAULT_TENANT_ID ? DEFAULT_STORE_SLUG : tenant.id}`}
-                            >
-                              مشاهده سایت
-                            </Link>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              <EditTenantDialog tenant={tenant} />
-                              <form action={impersonateTenant}>
-                                <input name="tenant_id" type="hidden" value={tenant.id} />
-                                <button
-                                  className="whitespace-nowrap rounded-lg border border-emerald-400/20 px-3 py-2 text-xs text-emerald-200 transition hover:bg-emerald-400/[0.08]"
-                                  type="submit"
-                                >
-                                  ورود به پنل فروشگاه
-                                </button>
-                              </form>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center px-6 py-16 text-center">
-                  <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#d6ad56]/15 bg-[#d6ad56]/[0.07] text-[#d6ad56]">
-                    <StoreIcon />
-                  </span>
-                  <h3 className="text-sm font-semibold text-[#e8e5dc]">
-                    هنوز فروشگاهی ثبت نشده است
-                  </h3>
-                  <p className="mt-2 max-w-sm text-xs leading-6 text-[#858378]">
-                    اولین فروشگاه را اضافه کنید تا مدیریت آن را از این پنل آغاز
-                    کنید.
-                  </p>
-                  <div className="mt-5">
-                    <AddTenantDialog />
-                  </div>
-                </div>
-              )}
-            </section>
+            <TenantsTable />
 
             <footer className="mt-8 flex flex-col gap-2 text-[11px] text-[#68675e] sm:flex-row sm:items-center sm:justify-between">
               <span>SK Team Platform · پنل مدیریت مادر</span>
