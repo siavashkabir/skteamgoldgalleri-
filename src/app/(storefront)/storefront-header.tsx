@@ -8,13 +8,17 @@ import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { categoryFilterValue } from "@/lib/category-filters";
+import type { MenuItemId, ResolvedMenuItem } from "@/lib/tenant-menu";
 
 export default function StorefrontHeader({
   store,
   categories,
+  menu = [],
 }: {
   store: StorefrontStore;
   categories: StorefrontCategory[];
+  /** ترتیب، برچسب و پنهان‌سازی منو از پنل مرکزی می‌آید. */
+  menu?: ResolvedMenuItem[];
 }) {
   const { itemCount } = useCart();
   const [search, setSearch] = useState("");
@@ -27,6 +31,29 @@ export default function StorefrontHeader({
   const hasEcommerce =
     store.enabledModules.includes("ecommerce") && !isCorporate;
 
+  const href = (id: MenuItemId) => {
+    switch (id) {
+      case "products":
+        return `/${store.slug}#products`;
+      case "articles":
+        return `/${store.slug}/articles`;
+      case "reels":
+        return `/${store.slug}/reels`;
+      case "wishlist":
+        return "/wishlist";
+      case "custom-order":
+        return `/${store.slug}/custom-order`;
+      case "contact":
+        return `/${store.slug}/contact`;
+      case "cart":
+        return "/cart";
+    }
+  };
+
+  const items = menu.length
+    ? menu
+    : (["products", "articles", "reels"] as MenuItemId[]).map((id) => ({ id, label: id }));
+
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[var(--color-bg)]/95 backdrop-blur-xl">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
@@ -38,7 +65,7 @@ export default function StorefrontHeader({
             <Image alt="" className="h-11 w-11 rounded-xl object-cover" height={44} src={store.logoUrl} unoptimized width={44} />
           ) : (
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/[0.09] text-xl font-semibold text-[var(--color-primary)]">
-              ت
+              ک
             </span>
           )}
           <span className="min-w-0">
@@ -107,67 +134,45 @@ export default function StorefrontHeader({
               </div>
             </details>
           ) : null}
-          {hasEcommerce ? <Link
-            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
-            href={`/${store.slug}#products`}
-          >
-            محصولات
-          </Link> : null}
-          {store.enabledModules.includes("articles") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
-            href={`/${store.slug}/articles`}
-          >
-            <BookIcon />
-            مقالات
-          </Link> : null}
-          {store.enabledModules.includes("reels") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[#aaa79b] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
-            href={`/${store.slug}/reels`}
-          >
-            <VideoIcon />
-            ریلز
-          </Link> : null}
-          {hasEcommerce ? <Link
-            aria-label="علاقه‌مندی‌ها"
-            className="flex items-center rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
-            href="/wishlist"
-          >
-            ♡
-          </Link> : null}
-          {store.enabledModules.includes("gallery") ? <Link
-            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
-            href={`/${store.slug}/custom-order`}
-          >
-            سفارش اختصاصی
-          </Link> : null}
-          {store.enabledModules.includes("contact") ? <Link
-            className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] lg:inline-flex"
-            href={`/${store.slug}/contact`}
-          >
-            تماس با ما
-          </Link> : null}
-          {hasEcommerce ? <Link
-            className="flex items-center gap-2 rounded-xl border border-white/[0.09] px-3 py-2.5 text-sm text-[var(--color-text)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] sm:px-4"
-            href="/cart"
-          >
-            <CartIcon />
-            <span className="hidden sm:inline">سبد خرید</span>
-            <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-bg)]">
-              {itemCount.toLocaleString("fa-IR")}
-            </span>
-          </Link> : null}
-          {(store.enabledModules.includes("articles") ||
-            store.enabledModules.includes("reels")) ? (
-            <button
-              aria-expanded={mobileMenuOpen}
-              aria-label="باز کردن منوی فروشگاه"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] text-[var(--color-text)] md:hidden"
-              onClick={() => setMobileMenuOpen((open) => !open)}
-              type="button"
+
+          {items
+            .filter((item) => item.id !== "cart")
+            .map((item) => (
+              <Link
+                className={
+                  item.id === "wishlist"
+                    ? "flex items-center rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
+                    : "hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
+                }
+                href={href(item.id)}
+                key={item.id}
+              >
+                {item.id === "wishlist" ? "♡" : item.label}
+              </Link>
+            ))}
+
+          {items.some((item) => item.id === "cart") ? (
+            <Link
+              className="flex items-center gap-2 rounded-xl border border-white/[0.09] px-3 py-2.5 text-sm text-[var(--color-text)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] sm:px-4"
+              href="/cart"
             >
-              <MenuIcon />
-            </button>
+              <CartIcon />
+              <span className="hidden sm:inline">سبد خرید</span>
+              <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-bg)]">
+                {itemCount.toLocaleString("fa-IR")}
+              </span>
+            </Link>
           ) : null}
+
+          <button
+            aria-expanded={mobileMenuOpen}
+            aria-label="باز کردن منوی فروشگاه"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] text-[var(--color-text)] md:hidden"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            type="button"
+          >
+            <MenuIcon />
+          </button>
           <Link
             className="hidden rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--color-bg)] transition hover:bg-[var(--color-primary)] md:inline-flex"
             href={`/login?next=${encodeURIComponent(`/${store.slug}`)}`}
@@ -176,61 +181,37 @@ export default function StorefrontHeader({
           </Link>
         </nav>
       </div>
+
       {mobileMenuOpen ? (
         <nav
           aria-label="منوی موبایل فروشگاه"
           className="border-t border-white/[0.07] bg-[var(--color-bg)] px-5 py-3 md:hidden"
         >
           <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2">
-            {hasEcommerce ? (
+            {items.map((item) => (
               <Link
                 className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
-                href={`/${store.slug}#products`}
+                href={href(item.id)}
+                key={item.id}
                 onClick={() => setMobileMenuOpen(false)}
               >
-                <GridIcon />
-                محصولات
+                {item.id === "products" ? <GridIcon /> : null}
+                {item.id === "articles" ? <BookIcon /> : null}
+                {item.id === "reels" ? <VideoIcon /> : null}
+                {item.label}
               </Link>
-            ) : null}
-            {store.enabledModules.includes("articles") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
-                href={`/${store.slug}/articles`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <BookIcon />
-                مقالات
-              </Link>
-            ) : null}
-            {store.enabledModules.includes("reels") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
-                href={`/${store.slug}/reels`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <VideoIcon />
-                ریلز
-              </Link>
-            ) : null}
-            {store.enabledModules.includes("contact") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[#aaa79b]"
-                href={`/${store.slug}/contact`}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                تماس با ما
-              </Link>
-            ) : null}
+            ))}
           </div>
         </nav>
       ) : null}
-      {store.enabledModules.includes("articles") ||
-      store.enabledModules.includes("reels") ? (
+
+      {items.some((item) => item.id === "articles") ||
+      items.some((item) => item.id === "reels") ? (
         <nav
-          aria-label="منوی محتوایی"
+          aria-label="منوی اختصاصی"
           className="flex items-center justify-center gap-2 border-t border-white/[0.06] px-4 py-2 lg:hidden"
         >
-          {store.enabledModules.includes("articles") ? (
+          {items.some((item) => item.id === "articles") ? (
             <Link
               className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[#b2afa4] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)]"
               href={`/${store.slug}/articles`}
@@ -239,7 +220,7 @@ export default function StorefrontHeader({
               مقالات
             </Link>
           ) : null}
-          {store.enabledModules.includes("reels") ? (
+          {items.some((item) => item.id === "reels") ? (
             <Link
               className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[#b2afa4] transition hover:bg-white/[0.05] hover:text-[var(--color-primary)]"
               href={`/${store.slug}/reels`}
@@ -250,6 +231,7 @@ export default function StorefrontHeader({
           ) : null}
         </nav>
       ) : null}
+
       {store.enabledModules.includes("gold_prices") ? (
         <LivePriceWidget
           enabledCurrencies={store.enabled_currencies}

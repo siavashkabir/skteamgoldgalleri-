@@ -10,6 +10,8 @@ import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
 import { TerminologyProvider } from "@/config/terminology-context";
 import StorefrontAssistant from "./storefront-assistant";
+import { loadStoreMenuSettings } from "@/lib/tenant-menu-server";
+import { resolveMenu } from "@/lib/tenant-menu";
 
 export default async function StorefrontFrame({
   children,
@@ -23,6 +25,10 @@ export default async function StorefrontFrame({
   const { bgImageUrl, bgOpacity } = store.themeSettings;
   const palette = getTemplatePalette(store.templateId, store.themeSettings);
   const banner = await getStorefrontBanner();
+  const menu = resolveMenu(
+    store.enabledModules,
+    await loadStoreMenuSettings(store.id),
+  );
   const themeStyle = {
     "--color-primary": palette.primary,
     "--color-bg": palette.background,
@@ -85,7 +91,7 @@ export default async function StorefrontFrame({
                   {warning}
                 </div>
               ) : null}
-              <StorefrontHeader categories={categories} store={store} />
+              <StorefrontHeader categories={categories} menu={menu} store={store} />
               <main className="flex-1">{children}</main>
               <StorefrontFooter store={store} />
               {store.enabledModules.includes("ai") ? (
