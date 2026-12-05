@@ -5,7 +5,6 @@ import {
   DEFAULT_STORE_SLUG,
   DEFAULT_TENANT_ID,
 } from "@/lib/storefront-types";
-import { getBusinessCategoryOptions } from "@/lib/business-categories";
 import AddTenantDialog from "./add-tenant-dialog";
 import EditTenantDialog from "./edit-tenant-dialog";
 import { StatsGrid } from "./stats-grid";
@@ -72,7 +71,6 @@ export default function MasterAdminPage() {
 }
 
 async function MasterAdminContent() {
-  const businessCategories = getBusinessCategoryOptions();
   const { email: accountEmail } = await getSuperAdminContext();
 
   const [result, platformResult, masterSettingsResult, toolsResult, aiProvidersResult] = await Promise.all([
@@ -277,7 +275,7 @@ async function MasterAdminContent() {
                   وضعیت فروشگاه‌های متصل به پنل خود را بررسی کنید.
                 </p>
               </div>
-              <AddTenantDialog categories={businessCategories} />
+              <AddTenantDialog />
             </section>
 
             <StatsGrid cards={[{
@@ -314,7 +312,7 @@ async function MasterAdminContent() {
                   aiCustomPrompt: tenant.aiCustomPrompt,
                 }))}
               />
-              <AiSettingsPanel tenants={tenants} />
+              <AiSettingsPanel tenants={tenants.map((t) => ({ id: t.id, name: t.name, theme: t.themeSettings, aiPersonaMode: t.aiPersonaMode, aiAllowedTopics: t.aiAllowedTopics, aiCustomPrompt: t.aiCustomPrompt }))} />
             </div>
 
             <ToolsGrid tools={tools} onToolSelect={() => {}} />
