@@ -11,6 +11,8 @@ import AiProviderFields from "./ai-provider-fields";
 import BusinessModulesFields from "./business-modules-fields";
 import TenantFormTabs from "./tenant-form-tabs";
 import ThemeSettingsFields from "./theme-settings-fields";
+import TenantLayoutAssistant from "./tenant-layout-assistant";
+import TenantContentPanel from "./tenant-content-panel";
 import { useHistoryDialog } from "./use-history-dialog";
 
 type Props = {
@@ -156,6 +158,7 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                           </label>
                         </div>
                         <ThemeSettingsFields defaultValue={tenant.themeSettings} />
+                        <TenantLayoutAssistant tenantId={tenant.id} />
                       </div>
                     ),
                     modules: (
@@ -167,6 +170,7 @@ export default function EditTenantDialog({ tenant, categories }: Props) {
                           initialType={tenant.businessType}
                           inputClass={inputClass}
                         />
+                        <TenantContentPanel tenantId={tenant.id} />
                       </div>
                     ),
                     ai: <AiProviderFields defaultValue={tenant.aiProviders} tenantId={tenant.id} />,
@@ -238,7 +242,7 @@ function DomainHelp({ domain }: { domain: string }) {
         </table>
       </div>
       <ol className="mt-3 list-decimal space-y-1 pr-5 text-xs leading-5 text-[#aaa79b]">
-        <li>در تنظیمات Custom Domains Worker، دامنه را اضافه و تأیید کنید.</li>
+        <li>در تنظیمات Custom Domains Worker، دامنه را اضافه و تایید کنید.</li>
         <li>برای دامنه ریشه، در صورت نیاز از CNAME flattening کلادفلر استفاده کنید.</li>
         <li>پس از انتشار DNS، دامنه را در فیلد بالا ذخیره کنید.</li>
       </ol>
