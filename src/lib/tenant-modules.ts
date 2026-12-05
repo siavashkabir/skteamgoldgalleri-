@@ -13,19 +13,17 @@ export function parseTenantModules(value: unknown): TenantModule[] {
   try {
     parsed = typeof value === "string" ? JSON.parse(value) : value;
   } catch {
-    throw new Error("تنظیم ماژول‌های فروشگاه در پایگاه داده معتبر نیست.");
+    console.warn("[tenant-modules] invalid JSON, using empty array");
+    return [];
   }
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every(
-      (module): module is TenantModule =>
-        typeof module === "string" &&
-        TENANT_MODULES.includes(module as TenantModule),
-    )
-  ) {
-    throw new Error("تنظیم ماژول‌های فروشگاه در پایگاه داده معتبر نیست.");
+  if (!Array.isArray(parsed)) {
+    console.warn("[tenant-modules] not an array, using empty array");
+    return [];
   }
-  return parsed;
+  return parsed.filter(
+    (m): m is TenantModule =>
+      typeof m === "string" && TENANT_MODULES.includes(m as TenantModule),
+  );
 }
 
 export function hasTenantModule(
