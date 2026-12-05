@@ -10,6 +10,8 @@ import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
 import { TerminologyProvider } from "@/config/terminology-context";
 import StorefrontAssistant from "./storefront-assistant";
+import { loadStoreMenuSettings } from "@/lib/tenant-menu-server";
+import { resolveMenu } from "@/lib/tenant-menu";
 
 export default async function StorefrontFrame({
   children,
@@ -23,6 +25,10 @@ export default async function StorefrontFrame({
   const { bgImageUrl, bgOpacity } = store.themeSettings;
   const palette = getTemplatePalette(store.templateId, store.themeSettings);
   const banner = await getStorefrontBanner();
+  const menu = resolveMenu(
+    store.enabledModules,
+    await loadStoreMenuSettings(store.id),
+  );
   const themeStyle = {
     "--color-primary": palette.primary,
     "--color-bg": palette.background,
@@ -69,7 +75,7 @@ export default async function StorefrontFrame({
             <main className="flex flex-1 items-center justify-center px-5 py-20">
               <section className="max-w-lg rounded-3xl border border-white/10 bg-[var(--color-card)] p-8 text-center shadow-2xl sm:p-12">
                 <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary)]/10 text-3xl text-[var(--color-primary)]">
-                  ◌
+                  ة\x8c
                 </span>
                 <h1 className="mt-6 text-2xl font-semibold">فروشگاه موقتاً بسته است</h1>
                 <p className="mt-3 text-sm leading-7 text-white/65">
@@ -85,7 +91,7 @@ export default async function StorefrontFrame({
                   {warning}
                 </div>
               ) : null}
-              <StorefrontHeader categories={categories} store={store} />
+              <StorefrontHeader categories={categories} menu={menu} store={store} />
               <main className="flex-1">{children}</main>
               <StorefrontFooter store={store} />
               {store.enabledModules.includes("ai") ? (
