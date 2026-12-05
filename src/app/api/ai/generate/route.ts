@@ -1,15 +1,22 @@
 import { requireTenantModule } from "@/lib/admin-context";
-import { AiGatewayError, generateWithFallback } from "@/lib/ai-gateway";
+import { AiGatewayError } from "@/lib/ai-gateway";
+import { generateForSection, isAiSectionId } from "@/lib/ai-sections";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * تولید متن برای پنل فروشگاه.
+ * مدل را «مدل ارشد همان بخش» تعیین می‌کند که فقط از پنل مرکزی تنظیم می‌شود؛
+ * این مسیر هیچ تنظیماتی را تغییر نمی‌دهد و فروشگاه نمی‌تواند مدل را عوض کند.
+ */
 export async function POST(request: Request) {
   try {
     const { tenantId } = await requireTenantModule("ai");
     const body = (await request.json()) as {
       prompt?: unknown;
       system?: unknown;
+      section?: unknown;
     };
     if (typeof body.prompt !== "string" || !body.prompt.trim()) {
       return Response.json({ error: "متن درخواست الزامی است." }, { status: 400 });
@@ -17,7 +24,8 @@ export async function POST(request: Request) {
     if (body.prompt.length > 12000) {
       return Response.json({ error: "متن درخواست بیش از حد طولانی است." }, { status: 413 });
     }
-    const result = await generateWithFallback(tenantId, [
+    const section = isAiSectionId(body.section) ? body.section : "product";
+    const result = await generateForSection(tenantId, section, [
       {
         role: "system",
         content:
