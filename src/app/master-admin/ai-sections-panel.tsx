@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type TenantOption = { id: string; name: string };
 type SectionDef = { id: string; label: string; hint: string };
