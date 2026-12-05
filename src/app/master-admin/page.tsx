@@ -317,9 +317,9 @@ async function MasterAdminContent() {
               <AiSettingsPanel tenants={tenants} />
             </div>
 
-            <ToolsGrid onToolSelect={() => {}}/>
+            <ToolsGrid tools={tools} onToolSelect={() => {}} />
 
-            <TenantsTable />
+            <TenantsTable tenants={tenants} />
 
             <footer className="mt-8 flex flex-col gap-2 text-[11px] text-[#68675e] sm:flex-row sm:items-center sm:justify-between">
               <span>SK Team Platform · پنل مدیریت مادر</span>
