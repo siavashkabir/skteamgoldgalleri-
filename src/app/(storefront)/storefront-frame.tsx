@@ -75,7 +75,7 @@ export default async function StorefrontFrame({
             <main className="flex flex-1 items-center justify-center px-5 py-20">
               <section className="max-w-lg rounded-3xl border border-white/10 bg-[var(--color-card)] p-8 text-center shadow-2xl sm:p-12">
                 <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary)]/10 text-3xl text-[var(--color-primary)]">
-                  ة\x8c
+                  ◌
                 </span>
                 <h1 className="mt-6 text-2xl font-semibold">فروشگاه موقتاً بسته است</h1>
                 <p className="mt-3 text-sm leading-7 text-white/65">
