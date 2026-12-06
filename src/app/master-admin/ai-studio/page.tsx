@@ -13,7 +13,8 @@ import {
   readOverrides,
   readStorePersona,
 } from "@/lib/ai-studio/store";
-import StudioPanel, { type StudioState } from "./studio-panel";
+import StudioPanel from "./studio-panel";
+import type { StudioState } from "./studio-kit";
 
 export const dynamic = "force-dynamic";
 
