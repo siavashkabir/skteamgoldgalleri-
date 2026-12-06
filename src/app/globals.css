@@ -81,6 +81,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: "Vazirmatn", "IRANSans", Tahoma, Arial, sans-serif;
+  overflow-x: clip;
 }
 
 button,
@@ -91,4 +92,22 @@ input {
 ::selection {
   background: var(--color-primary);
   color: var(--color-bg);
+}
+
+/* Admin panels: keep content inside the viewport instead of scrolling sideways. */
+.ai-scroll {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+/* The master AI chat keeps a fixed height so it does not resize with every message. */
+div.min-h-\[20rem\].flex-col.rounded-xl {
+  height: min(72vh, 34rem);
+  min-height: 24rem;
+  overflow: hidden;
+}
+
+div.min-h-\[20rem\].flex-col.rounded-xl > textarea,
+div.min-h-\[20rem\].flex-col.rounded-xl > form {
+  flex: 0 0 auto;
 }
