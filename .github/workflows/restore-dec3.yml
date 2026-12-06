@@ -25,8 +25,12 @@ jobs:
           GOOD=4da9fdb525cf0f94ecffc97080bdc05cd2d08705
           git config user.name "siavashkabir"
           git config user.email "sk.team.it@gmail.com"
+          git fetch origin main
+          git checkout -B restore-target origin/main
           git rm -rq .
           git checkout "$GOOD" -- .
+          rm -rf .wrangler
+          git rm -rq --cached .wrangler || true
           git status --short | wc -l
           git commit -m "Restore the panel to the last working 2026-12-04 build"
           git push origin HEAD:main
