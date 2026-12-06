@@ -483,7 +483,7 @@ async function readThemeSettings(
     return { theme: null };
   }
   return {
-    theme: { primary, background, text, accent, card, bgImageUrl, bgOpacity: opacity, glassEffect: "subtle" as const },
+    theme: { primary, background, text, accent, card, bgImageUrl, bgOpacity: opacity },
   };
 }
 

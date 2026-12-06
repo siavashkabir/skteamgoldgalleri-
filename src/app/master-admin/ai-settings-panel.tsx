@@ -13,9 +13,6 @@ type TenantOption = {
   aiPersonaMode?: "site" | "secretary" | "general";
   aiAllowedTopics?: string;
   aiCustomPrompt?: string;
-  selectedModel?: string;
-  selectedProvider?: string;
-  autoUpdateModels?: boolean;
 };
 
 type ChatEntry = {
@@ -57,8 +54,6 @@ const PROVIDER_DEFAULTS: Record<string, { label: string; baseUrl: string; model:
     model: "gpt-4o-mini",
   },
 };
-
-type Provider = keyof typeof PROVIDER_DEFAULTS;
 
 export default function AiSettingsPanel({ tenants }: { tenants: TenantOption[] }) {
   const [tenantId, setTenantId] = useState(tenants[0]?.id ?? "");

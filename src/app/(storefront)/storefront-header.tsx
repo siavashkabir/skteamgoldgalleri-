@@ -21,7 +21,6 @@ export default function StorefrontHeader({
     store.enabledModules.includes("corporate");
   const hasEcommerce =
     store.enabledModules.includes("ecommerce") && !isCorporate;
-  const customMenu = store.menu && store.menu.length > 0 ? store.menu : null;
 
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[var(--color-bg)]/95 backdrop-blur-xl">
@@ -53,18 +52,7 @@ export default function StorefrontHeader({
         </Link>
 
         <nav className="flex shrink-0 items-center gap-2 sm:gap-4">
-          {customMenu
-            ? customMenu.map((item) => (
-                <Link
-                  className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
-                  href={resolveMenuHref(item.href, store.slug)}
-                  key={`${item.label}-${item.href}`}
-                >
-                  {item.label}
-                </Link>
-              ))
-            : null}
-          {!customMenu && hasEcommerce && categories.length ? (
+          {hasEcommerce && categories.length ? (
             <details className="relative hidden sm:block">
               <summary className="cursor-pointer list-none text-sm text-[#aaa79b] hover:text-[var(--color-primary)]">
                 دسته‌بندی‌ها
@@ -74,24 +62,24 @@ export default function StorefrontHeader({
               </div>
             </details>
           ) : null}
-          {!customMenu && hasEcommerce ? <Link
+          {hasEcommerce ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}#products`}
           >
             محصولات
           </Link> : null}
-          {!customMenu && store.enabledModules.includes("gallery") ? <Link
+          {store.enabledModules.includes("gallery") ? <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] sm:inline-flex"
             href={`/${store.slug}/custom-order`}
           >
             سفارش اختصاصی
           </Link> : null}
-          {!customMenu ? <Link
+          <Link
             className="hidden text-sm text-[#aaa79b] transition hover:text-[var(--color-primary)] lg:inline-flex"
             href={`/${store.slug}/contact`}
           >
             تماس با ما
-          </Link> : null}
+          </Link>
           {hasEcommerce ? <Link
             aria-label="علاقه‌مندی‌ها"
             className="hidden rounded-xl border border-white/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
@@ -120,14 +108,6 @@ export default function StorefrontHeader({
       {hasEcommerce ? <LivePriceWidget businessType={store.businessType} /> : null}
     </header>
   );
-}
-
-function resolveMenuHref(href: string, slug: string): string {
-  const value = href.trim();
-  if (!value) return `/${slug}`;
-  if (/^(https?:|mailto:|tel:|#)/i.test(value)) return value;
-  if (value.startsWith(`/${slug}`)) return value;
-  return `/${slug}${value.startsWith("/") ? value : `/${value}`}`;
 }
 
 function CategoryTree({

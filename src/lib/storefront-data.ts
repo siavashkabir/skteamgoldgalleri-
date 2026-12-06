@@ -11,7 +11,6 @@ import {
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
-import { withApprovedOverrides } from "@/lib/ai-studio/overrides";
 
 type StorefrontDatabase = Awaited<ReturnType<typeof getDbClient>>;
 
@@ -138,7 +137,7 @@ export async function getStoreBySlug(
 
   const rawName = String(row.name);
   const tenantId = String(row.id);
-  return withApprovedOverrides({
+  return {
     id: tenantId,
     slug: tenantId.toLowerCase() === DEFAULT_TENANT_ID
       ? DEFAULT_STORE_SLUG
@@ -164,7 +163,7 @@ export async function getStoreBySlug(
     businessType:
       row.business_type === null ? null : String(row.business_type),
     enabledModules: parseTenantModules(row.enabled_modules),
-  });
+  };
 }
 
 export async function getStorefrontBanner(): Promise<string> {

@@ -26,10 +26,6 @@ export type StorefrontStore = {
   templateId: "luxury" | "minimal" | "classic" | "medical" | "tourism" | "corporate";
   businessType: string | null;
   enabledModules: TenantModule[];
-  /** Approved AI menu override; falls back to the built-in navigation. */
-  menu?: { label: string; href: string }[] | null;
-  /** Approved AI custom CSS injected by the storefront frame. */
-  customCss?: string | null;
 };
 
 export type StorefrontCategory = {
