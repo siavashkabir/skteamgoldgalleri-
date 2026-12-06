@@ -22,6 +22,11 @@ import {
   parseTenantAiProviders,
   type TenantAiProvider,
 } from "@/lib/tenant-ai";
+import {
+  DEFAULT_AI_PERSONA,
+  getPersonasForTenants,
+  getProvidersForTenants,
+} from "@/lib/ai-store";
 
 export const dynamic = "force-dynamic";
 
@@ -73,38 +78,27 @@ export default function MasterAdminPage() {
 async function MasterAdminContent() {
   const { email: accountEmail } = await getSuperAdminContext();
 
-  const [result, platformResult, masterSettingsResult, toolsResult, aiProvidersResult] = await Promise.all([
+  const [result, platformResult, masterSettingsResult, toolsResult] = await Promise.all([
     db.execute(`SELECT id, name, domain, owner_email, template_id, created_at, description, logo_url, hero_title,
                        hero_subtitle, phone_numbers, address_text, location_url,
                        instagram_url, telegram_url, whatsapp_url, toman_rate,
                        theme_settings, status, expiry_date, business_type,
-                       enabled_modules, kyc_data,
-                       ai_persona_mode, ai_allowed_topics, ai_custom_prompt
+                       enabled_modules, kyc_data
                 FROM tenants ORDER BY created_at DESC`),
     db.execute("SELECT key, value FROM platform_settings"),
     db.execute("SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1"),
     db.execute('SELECT id, name, url, icon FROM master_tools ORDER BY "order", name'),
-    db.execute(`SELECT tenant_id, provider, enabled,
-                      api_key_encrypted IS NOT NULL AS has_key, model, priority
-                FROM ai_providers ORDER BY priority`),
   ]);
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
   );
-  const aiProvidersByTenant = new Map<string, TenantAiProvider[]>();
-  for (const row of aiProvidersResult.rows) {
-    const tenantId = String(row.tenant_id);
-    const current = aiProvidersByTenant.get(tenantId) ?? [];
-    current.push({
-      provider: row.provider as TenantAiProvider["provider"],
-      enabled: Number(row.enabled) === 1,
-      apiKey: "",
-      hasKey: Number(row.has_key) === 1,
-      model: row.model == null ? "" : String(row.model),
-      priority: Number(row.priority),
-    });
-    aiProvidersByTenant.set(tenantId, current);
-  }
+  const tenantIds = result.rows.map((row) => String(row.id));
+  const [aiProvidersByTenant, aiPersonasByTenant] = await Promise.all([
+    getProvidersForTenants(tenantIds),
+    getPersonasForTenants(tenantIds),
+  ]);
+  const personaFor = (tenantId: string) =>
+    aiPersonasByTenant.get(tenantId) ?? DEFAULT_AI_PERSONA;
   const tenants: Tenant[] = result.rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -133,9 +127,9 @@ async function MasterAdminContent() {
     whatsappUrl: row.whatsapp_url === null ? "" : String(row.whatsapp_url),
     tomanRate: row.toman_rate === null ? "" : String(row.toman_rate),
     themeSettings: parseThemeSettings(row.theme_settings),
-    aiPersonaMode: row.ai_persona_mode === "secretary" || row.ai_persona_mode === "general" ? row.ai_persona_mode : "site",
-    aiAllowedTopics: row.ai_allowed_topics == null ? "" : String(row.ai_allowed_topics),
-    aiCustomPrompt: row.ai_custom_prompt == null ? "" : String(row.ai_custom_prompt),
+    aiPersonaMode: personaFor(String(row.id)).mode,
+    aiAllowedTopics: personaFor(String(row.id)).allowedTopics,
+    aiCustomPrompt: personaFor(String(row.id)).customPrompt,
     status: row.status === "trial" || row.status === "suspended" ? row.status : "active",
     expiryDate: row.expiry_date === null ? "" : String(row.expiry_date),
     aiProviders: parseTenantAiProviders(aiProvidersByTenant.get(String(row.id))),
