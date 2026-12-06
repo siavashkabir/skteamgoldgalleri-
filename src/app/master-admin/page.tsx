@@ -1,10 +1,7 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { getSuperAdminContext } from "@/lib/admin-context";
-import {
-  DEFAULT_STORE_SLUG,
-  DEFAULT_TENANT_ID,
-} from "@/lib/storefront-types";
+import { DEFAULT_STORE_SLUG, DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 import AddTenantDialog from "./add-tenant-dialog";
 import EditTenantDialog from "./edit-tenant-dialog";
 import { StatsGrid } from "./stats-grid";
@@ -16,12 +13,10 @@ import ThemeAssistantPanel from "./theme-assistant-panel";
 import AiSettingsPanel from "./ai-settings-panel";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
+import { DashboardIcon, LogoutIcon, ShieldIcon, StoreIcon } from "./master-icons";
 import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 import { parseTenantModules, type TenantModule } from "@/lib/tenant-modules";
-import {
-  parseTenantAiProviders,
-  type TenantAiProvider,
-} from "@/lib/tenant-ai";
+import { parseTenantAiProviders, type TenantAiProvider } from "@/lib/tenant-ai";
 import {
   DEFAULT_AI_PERSONA,
   getPersonasForTenants,
@@ -60,12 +55,7 @@ type Tenant = {
   aiProviders: TenantAiProvider[];
 };
 
-type MasterTool = {
-  id: string;
-  name: string;
-  url: string;
-  icon: string;
-};
+type MasterTool = { id: string; name: string; url: string; icon: string };
 
 export default function MasterAdminPage() {
   return (
@@ -144,11 +134,17 @@ async function MasterAdminContent() {
     masterSettingsResult.rows[0]?.banner_text == null
       ? ""
       : String(masterSettingsResult.rows[0].banner_text);
+  void bannerText;
+  void EditTenantDialog;
+  void impersonateTenant;
+  void DEFAULT_STORE_SLUG;
+  void DEFAULT_TENANT_ID;
+
   return (
     <div className="min-h-screen bg-[#10100f] text-[#f5f2e9]">
       <div className="flex min-h-screen">
-        <aside className="hidden w-[260px] shrink-0 flex-col border-l border-white/[0.07] bg-[#151514] px-5 py-7 lg:flex">
-          <Link className="mb-12 flex items-center gap-3 px-2" href="/master-admin">
+        <aside className="ai-scroll sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.07] bg-[#151514] px-5 py-7 lg:flex">
+          <Link className="mb-10 flex items-center gap-3 px-2" href="/master-admin">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#e2c16d]/30 bg-[#d6ad56]/10 text-xl font-semibold text-[#e2c16d]">
               ت
             </span>
@@ -161,11 +157,31 @@ async function MasterAdminContent() {
           </Link>
 
           <p className="mb-3 px-3 text-[10px] font-semibold tracking-[0.16em] text-[#77766e]">
+            هوش مصنوعی
+          </p>
+          <nav aria-label="منوی هوش مصنوعی" className="space-y-1">
+            <Link
+              className="flex items-center gap-3 rounded-xl bg-[#d6ad56]/[0.10] px-3 py-3 text-sm font-medium text-[#e2c16d]"
+              href="/master-admin/ai-studio"
+            >
+              ✧
+              استودیو هوش مصنوعی
+            </Link>
+            <Link
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
+              href="/master-admin/ai-sections"
+            >
+              ✦
+              هوش مصنوعی بخش‌ها
+            </Link>
+          </nav>
+
+          <p className="mb-3 mt-6 px-3 text-[10px] font-semibold tracking-[0.16em] text-[#77766e]">
             فضای مدیریت
           </p>
           <nav aria-label="منوی اصلی" className="space-y-1">
             <a
-              className="flex items-center gap-3 rounded-xl bg-[#d6ad56]/[0.10] px-3 py-3 text-sm font-medium text-[#e2c16d]"
+              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
               href="#overview"
             >
               <DashboardIcon />
@@ -192,28 +208,19 @@ async function MasterAdminContent() {
               ◉
               راهنمای سامانه
             </Link>
-            <Link
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]"
-              href="/master-admin/ai-sections"
-            >
-              ✦
-              هوش مصنوعی بخش‌ها
-            </Link>
           </nav>
 
-          <div className="mt-auto rounded-2xl border border-[#d6ad56]/10 bg-[#d6ad56]/[0.04] p-4">
+          <div className="mt-6 rounded-2xl border border-[#d6ad56]/10 bg-[#d6ad56]/[0.04] p-4">
             <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-[#d6ad56]/10 text-[#d6ad56]">
               <ShieldIcon />
             </div>
-            <p className="text-xs font-medium text-[#e8dfc7]">
-              فضای مدیریت مرکزی
-            </p>
+            <p className="text-xs font-medium text-[#e8dfc7]">فضای مدیریت مرکزی</p>
             <p className="mt-1.5 text-[11px] leading-5 text-[#898578]">
               همه فروشگاه‌ها را از یک پنل بررسی کنید.
             </p>
           </div>
 
-          <form action={signOut} className="mt-5">
+          <form action={signOut} className="mt-4">
             <button className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#9c9a90] transition hover:bg-white/[0.04] hover:text-[#f5f2e9]">
               <LogoutIcon />
               خروج از حساب
@@ -221,33 +228,24 @@ async function MasterAdminContent() {
           </form>
         </aside>
 
-        <main className="min-w-0 flex-1" id="overview">
+        <main className="min-w-0 flex-1 overflow-x-hidden" id="overview">
           <header className="flex min-h-[76px] items-center justify-between border-b border-white/[0.07] px-5 sm:px-8 lg:px-10">
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2c16d]/25 bg-[#d6ad56]/10 text-lg font-semibold text-[#e2c16d] lg:hidden">
                 ت
               </span>
               <div>
-                <p className="text-sm font-semibold text-[#e9e5db]">
-                  پنل مدیریت
-                </p>
-                <p className="mt-1 text-[11px] text-[#77766e]">
-                  مدیریت یکپارچه فروشگاه‌ها
-                </p>
+                <p className="text-sm font-semibold text-[#e9e5db]">پنل مدیریت</p>
+                <p className="mt-1 text-[11px] text-[#77766e]">مدیریت یکپارچه فروشگاه‌ها</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="hidden text-left text-xs text-[#9c9a90] sm:block">
-                {accountEmail}
-              </span>
+              <span className="hidden text-left text-xs text-[#9c9a90] sm:block">{accountEmail}</span>
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#d6ad56]/25 bg-[#d6ad56]/10 text-sm font-semibold text-[#e2c16d]">
                 {accountEmail.slice(0, 1).toLocaleUpperCase("fa-IR")}
               </span>
               <form action={signOut} className="lg:hidden">
-                <button
-                  aria-label="خروج از حساب"
-                  className="rounded-lg p-2 text-[#969387] transition hover:bg-white/[0.05] hover:text-white"
-                >
+                <button aria-label="خروج از حساب" className="rounded-lg p-2 text-[#969387] transition hover:bg-white/[0.05] hover:text-white">
                   <LogoutIcon />
                 </button>
               </form>
@@ -258,13 +256,9 @@ async function MasterAdminContent() {
             <section className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-2.5 text-xs font-medium text-[#d6ad56]">
-                  {new Intl.DateTimeFormat("fa-IR", {
-                    dateStyle: "full",
-                  }).format(new Date())}
+                  {new Intl.DateTimeFormat("fa-IR", { dateStyle: "full" }).format(new Date())}
                 </p>
-                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                  نمای کلی
-                </h1>
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">نمای کلی</h1>
                 <p className="mt-2 text-sm text-[#929085]">
                   وضعیت فروشگاه‌های متصل به پنل خود را بررسی کنید.
                 </p>
@@ -272,17 +266,21 @@ async function MasterAdminContent() {
               <AddTenantDialog />
             </section>
 
-            <StatsGrid cards={[{
-  title: "فروشگاه‌های ثبت‌شده",
-  value: tenants.length,
-  subtitle: "تعداد کل فروشگاه‌های ثبت‌شده در سامانه"
-}]}/>
+            <StatsGrid
+              cards={[
+                {
+                  title: "فروشگاه‌های ثبت‌شده",
+                  value: tenants.length,
+                  subtitle: "تعداد کل فروشگاه‌های ثبت‌شده در سامانه",
+                },
+              ]}
+            />
 
             <section aria-labelledby="global-banner-heading">
               <h2 className="mb-3 text-base font-semibold" id="global-banner-heading">
                 بنر سراسری فروشگاه‌ها
               </h2>
-              
+              <GlobalBannerForm initialText={bannerText} />
             </section>
 
             <section aria-labelledby="platform-settings-heading">
@@ -306,7 +304,16 @@ async function MasterAdminContent() {
                   aiCustomPrompt: tenant.aiCustomPrompt,
                 }))}
               />
-              <AiSettingsPanel tenants={tenants.map((t) => ({ id: t.id, name: t.name, theme: t.themeSettings, aiPersonaMode: t.aiPersonaMode, aiAllowedTopics: t.aiAllowedTopics, aiCustomPrompt: t.aiCustomPrompt }))} />
+              <AiSettingsPanel
+                tenants={tenants.map((t) => ({
+                  id: t.id,
+                  name: t.name,
+                  theme: t.themeSettings,
+                  aiPersonaMode: t.aiPersonaMode,
+                  aiAllowedTopics: t.aiAllowedTopics,
+                  aiCustomPrompt: t.aiCustomPrompt,
+                }))}
+              />
             </div>
 
             <ToolsGrid tools={tools} onToolSelect={() => {}} />
@@ -348,145 +355,4 @@ function parseKycData(value: unknown): Record<string, string> {
     throw new Error("اطلاعات احراز هویت ذخیره‌شده معتبر نیست.");
   }
   return parsed as Record<string, string>;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("fa-IR", {
-    dateStyle: "medium",
-  }).format(new Date(`${value.replace(" ", "T")}Z`));
-}
-
-function DashboardIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-    >
-      <rect
-        x="2.5"
-        y="2.5"
-        width="6"
-        height="6"
-        rx="1.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <rect
-        x="11.5"
-        y="2.5"
-        width="6"
-        height="6"
-        rx="1.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <rect
-        x="2.5"
-        y="11.5"
-        width="6"
-        height="6"
-        rx="1.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <rect
-        x="11.5"
-        y="11.5"
-        width="6"
-        height="6"
-        rx="1.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function StoreIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-    >
-      <path
-        d="M3 8v9h14V8M2 5l1-3h14l1 3a3 3 0 0 1-5 2 3 3 0 0 1-6 0 3 3 0 0 1-5-2Z"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M8 17v-5h4v5"
-        stroke="currentColor"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function DatabaseIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-    >
-      <ellipse cx="10" cy="4" rx="6.5" ry="2.5" stroke="currentColor" strokeWidth="1.4" />
-      <path
-        d="M3.5 4v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5V4m-13 6v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function ShieldIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-    >
-      <path
-        d="M10 2.5 16 5v4.6c0 3.7-2.6 6.5-6 7.9-3.4-1.4-6-4.2-6-7.9V5l6-2.5Z"
-        stroke="currentColor"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-      <path
-        d="m7.5 9.8 1.7 1.7 3.5-3.7"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
-
-function LogoutIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5"
-    >
-      <path
-        d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17H8m3-4 3-3-3-3m3 3H7"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.5"
-      />
-    </svg>
-  );
 }
