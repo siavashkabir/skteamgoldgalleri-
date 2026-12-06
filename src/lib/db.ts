@@ -32,9 +32,19 @@ let client: DatabaseClient | undefined;
 export async function getDbClient(): Promise<DatabaseClient> {
   if (!client) {
     const { env } = await getCloudflareContext({ async: true });
+    const dbUrl = requiredEnv("TURSO_DATABASE_URL", env.TURSO_DATABASE_URL).trim();
+    const dbToken = readAuthToken("TURSO_AUTH_TOKEN", env.TURSO_AUTH_TOKEN);
+    
     client = createClient({
-      url: requiredEnv("TURSO_DATABASE_URL", env.TURSO_DATABASE_URL).trim(),
-      authToken: readAuthToken("TURSO_AUTH_TOKEN", env.TURSO_AUTH_TOKEN),
+      url: dbUrl,
+      authToken: dbToken,
+      fetch: (input: Request | string | URL, init?: RequestInit) => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        return fetch(input, { ...init, signal: controller.signal }).finally(
+          () => clearTimeout(timeoutId),
+        );
+      },
     });
   }
   return client;

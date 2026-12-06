@@ -10,6 +10,7 @@ import {
   parseTenantModules,
   type TenantModule,
 } from "@/lib/tenant-modules";
+import { parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 
 export const SUPER_ADMIN_EMAIL = "sk.team.it@gmail.com";
 
@@ -24,6 +25,7 @@ export type TenantAdminContext = {
   kycData: Record<string, string>;
   licenseUrl: string | null;
   legalAgreedAt: string | null;
+  themeSettings: ThemeSettings;
 };
 
 export type AuthenticatedProfile = {
@@ -81,13 +83,23 @@ export async function getOptionalAuthenticatedProfile(): Promise<AuthenticatedPr
     return null;
   }
 
-  return getProfileForUser(userId, data?.claims?.email);
+  return getProfileForUser(userId, data?.claims?.email, true);
 }
 
 async function getProfileForUser(
   userId: string,
   emailClaim: unknown,
-): Promise<AuthenticatedProfile> {
+): Promise<AuthenticatedProfile>;
+async function getProfileForUser(
+  userId: string,
+  emailClaim: unknown,
+  allowMissing: true,
+): Promise<AuthenticatedProfile | null>;
+async function getProfileForUser(
+  userId: string,
+  emailClaim: unknown,
+  allowMissing = false,
+): Promise<AuthenticatedProfile | null> {
   const result = await db.execute({
     sql: `SELECT p.tenant_id, p.role, p.full_name, t.name AS tenant_name
           FROM profiles p
@@ -102,6 +114,7 @@ async function getProfileForUser(
     !profile ||
     (role !== "tenant_admin" && role !== "super_admin" && role !== "customer")
   ) {
+    if (allowMissing) return null;
     notFound();
   }
 
@@ -130,11 +143,20 @@ export async function getTenantAdminContext(
     throw error;
   }
   const userId = data?.claims?.sub;
+  if (typeof userId !== "string") {
+    redirect("/login?error=access_denied");
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const user = userData?.user;
   const email =
-    typeof data?.claims?.email === "string"
-      ? data.claims.email.trim().toLowerCase()
-      : "";
-  if (typeof userId !== "string" || !email) {
+    typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+  if (
+    userError ||
+    !user ||
+    user.id !== userId ||
+    !user.email_confirmed_at ||
+    !email
+  ) {
     redirect("/login?error=access_denied");
   }
 
@@ -143,7 +165,7 @@ export async function getTenantAdminContext(
     const tenantId = impersonatedTenantId ?? DEFAULT_TENANT_ID;
     const tenant = await db.execute({
       sql: `SELECT id, name, enabled_modules, business_type, kyc_data,
-                   license_url, legal_agreed_at
+                   license_url, legal_agreed_at, theme_settings
             FROM tenants WHERE id = ?`,
       args: [tenantId],
     });
@@ -166,12 +188,13 @@ export async function getTenantAdminContext(
       licenseUrl: row.license_url === null ? null : String(row.license_url),
       legalAgreedAt:
         row.legal_agreed_at === null ? null : String(row.legal_agreed_at),
+      themeSettings: parseThemeSettings(row.theme_settings),
     };
   }
 
   const result = await db.execute({
     sql: `SELECT id, name, enabled_modules, business_type, kyc_data,
-                 license_url, legal_agreed_at
+                 license_url, legal_agreed_at, theme_settings
           FROM tenants
           WHERE lower(trim(owner_email)) = ? LIMIT 1`,
     args: [email],
@@ -213,6 +236,7 @@ export async function getTenantAdminContext(
     licenseUrl:
       tenant.license_url === null ? null : String(tenant.license_url),
     legalAgreedAt,
+    themeSettings: parseThemeSettings(tenant.theme_settings),
   };
 }
 
@@ -236,10 +260,7 @@ export async function requireTenantModule(
   module: TenantModule,
 ): Promise<TenantAdminContext> {
   const context = await getTenantAdminContext();
-  if (
-    context.role !== "super_admin" &&
-    !hasTenantModule(context.enabledModules, module)
-  ) {
+  if (!hasTenantModule(context.enabledModules, module)) {
     notFound();
   }
   return context;

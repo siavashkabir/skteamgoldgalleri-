@@ -154,3 +154,10 @@ npm run db:seed-products
 
 The seed is safe to rerun: it updates only its two sample categories and eight
 sample products for the default tenant.
+
+## Business categories & modules
+
+- Category defaults live in `scripts/business-catalog.mjs`; run `npm run generate:business-configs` to regenerate `src/config/business-types/<id>/default-config.json`.
+- `npm run db:migrate-business-categories` creates/seeds the `business_categories` table and enables `gold_prices` for the gold store.
+- A tenant's `business_type` limits which `enabled_modules` it may use (`src/lib/business-categories.ts`); the gold price widgets render only with the `gold_prices` module (gold & jewelry only).
+- Apex domains (`example.com`) get a 301 redirect to `www.` in `src/middleware.ts`. In Cloudflare the apex record (proxied A/AAAA or CNAME flattening) and a Worker route/custom domain for it must exist.

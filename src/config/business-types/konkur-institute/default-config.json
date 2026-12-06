@@ -1,0 +1,29 @@
+{
+  "id": "konkur-institute",
+  "group": "education",
+  "label": "آموزشگاه کنکور",
+  "template_id": "classic",
+  "hero_style": "learn",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#7a3b9e",
+    "background": "#faf5ff",
+    "text": "#2b1740",
+    "accent": "#c58ae0",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "آموزشگاه کنکور",
+    "hero_subtitle": "یادگیری اصولی با مدرسان مجرب و کلاس‌های متناسب با سطح شما",
+    "description": "کلاس‌های تخصصی، آزمون‌های آزمایشی و برنامه‌ریزی فردی برای موفقیت در کنکور.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

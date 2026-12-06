@@ -1,7 +1,7 @@
 export async function addDomainToCloudflare(domain: string) {
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const workerName = "skteamgoldgalleri"; // اسم ورکر شما در wrangler.toml
+  const workerName = process.env.CLOUDFLARE_WORKER_NAME || "storefront";
 
   if (!apiToken || !accountId) {
     console.warn("Cloudflare credentials missing. Skipping domain addition.");

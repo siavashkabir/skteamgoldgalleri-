@@ -2,12 +2,13 @@ import type { CSSProperties, ReactNode } from "react";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { getStorefrontBanner } from "@/lib/storefront-data";
 import {
-  DEFAULT_THEME_SETTINGS,
-  type ThemeSettings,
+  resolveThemeSettings,
 } from "@/lib/theme-settings";
 import StorefrontFooter from "./storefront-footer";
 import StorefrontHeader from "./storefront-header";
 import { MarketPriceProvider } from "./market-price-context";
+import { TerminologyProvider } from "@/config/terminology-context";
+import StorefrontAssistant from "./storefront-assistant";
 
 export default async function StorefrontFrame({
   children,
@@ -18,8 +19,8 @@ export default async function StorefrontFrame({
   store: StorefrontStore;
   categories?: StorefrontCategory[];
 }) {
-  const { bgImageUrl, bgOpacity } = store.themeSettings;
-  const palette = getTemplatePalette(store.templateId, store.themeSettings);
+  const palette = resolveThemeSettings(store.templateId, store.themeSettings);
+  const { bgImageUrl, bgOpacity } = palette;
   const banner = await getStorefrontBanner();
   const themeStyle = {
     "--color-primary": palette.primary,
@@ -27,19 +28,39 @@ export default async function StorefrontFrame({
     "--color-text": palette.text,
     "--color-accent": palette.accent,
     "--color-card": palette.card,
+    "--color-surface": palette.surface,
+    "--color-muted": palette.muted,
+    "--color-border": palette.border,
+    "--color-overlay": `color-mix(in srgb, ${palette.background} 88%, transparent)`,
   } as CSSProperties & {
     "--color-primary": string;
     "--color-bg": string;
     "--color-text": string;
     "--color-accent": string;
     "--color-card": string;
+    "--color-surface": string;
+    "--color-muted": string;
+    "--color-border": string;
+    "--color-overlay": string;
   };
   const warning = getSubscriptionWarning(store.status, store.expiryDate);
 
   return (
-    <MarketPriceProvider>
-      <div
-        className={`storefront-theme template-${store.templateId} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
+    <TerminologyProvider
+      businessType={store.businessType}
+      overrides={{
+        allProducts: store.themeSettings.copy.allProducts,
+        featuredProducts: store.themeSettings.copy.featuredProducts,
+      }}
+    >
+      <MarketPriceGate
+        enabled={
+          Number(store.show_header_widget ?? 1) === 1
+        }
+        tenantId={store.id}
+      >
+        <div
+        className={`storefront-theme template-${store.templateId} glass-${store.themeSettings.glassEffect} relative flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]`}
         style={themeStyle}
       >
         {bgImageUrl ? (
@@ -64,12 +85,12 @@ export default async function StorefrontFrame({
           ) : null}
           {store.status === "suspended" ? (
             <main className="flex flex-1 items-center justify-center px-5 py-20">
-              <section className="max-w-lg rounded-3xl border border-white/10 bg-[var(--color-card)] p-8 text-center shadow-2xl sm:p-12">
+              <section className="max-w-lg rounded-3xl border border-[var(--color-border)]/10 bg-[var(--color-card)] p-8 text-center shadow-2xl sm:p-12">
                 <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary)]/10 text-3xl text-[var(--color-primary)]">
                   ◌
                 </span>
                 <h1 className="mt-6 text-2xl font-semibold">فروشگاه موقتاً بسته است</h1>
-                <p className="mt-3 text-sm leading-7 text-white/65">
+                <p className="mt-3 text-sm leading-7 text-[var(--color-muted)]">
                   {store.name} در حال حاضر امکان پذیرش سفارش جدید را ندارد.
                   برای اطلاعات بیشتر با فروشگاه تماس بگیرید.
                 </p>
@@ -85,98 +106,36 @@ export default async function StorefrontFrame({
               <StorefrontHeader categories={categories} store={store} />
               <main className="flex-1">{children}</main>
               <StorefrontFooter store={store} />
+              {store.enabledModules.includes("ai") ? (
+                <StorefrontAssistant tenantId={store.id} storeName={store.name} />
+              ) : null}
             </>
           )}
         </div>
-      </div>
-    </MarketPriceProvider>
+        </div>
+      </MarketPriceGate>
+    </TerminologyProvider>
   );
 }
 
-function getTemplatePalette(
-  templateId: StorefrontStore["templateId"],
-  theme: ThemeSettings,
-): ThemeSettings {
-  const presets: Record<
-    StorefrontStore["templateId"],
-    Pick<ThemeSettings, "primary" | "background" | "text" | "accent" | "card">
-  > = {
-    luxury: {
-      primary: "#d4af37",
-      background: "#0a0a0a",
-      text: "#ffffff",
-      accent: "#e2c16d",
-      card: "#151514",
-    },
-    minimal: {
-      primary: "#20242a",
-      background: "#ffffff",
-      text: "#17191c",
-      accent: "#5b626a",
-      card: "#f7f7f5",
-    },
-    classic: {
-      primary: "#6e1d2a",
-      background: "#f3ead7",
-      text: "#451a1a",
-      accent: "#a77a3b",
-      card: "#fff8e9",
-    },
-    medical: {
-      primary: "#247a9b",
-      background: "#f1f8fb",
-      text: "#153342",
-      accent: "#5bb8c7",
-      card: "#ffffff",
-    },
-    tourism: {
-      primary: "#e46b36",
-      background: "#fff7eb",
-      text: "#28251f",
-      accent: "#1d9a8a",
-      card: "#ffffff",
-    },
-    corporate: {
-      primary: "#183b66",
-      background: "#f4f6f9",
-      text: "#172333",
-      accent: "#4878aa",
-      card: "#ffffff",
-    },
-  };
-  const template = presets[templateId];
-  return {
-    ...theme,
-    primary:
-      theme.primary === DEFAULT_THEME_SETTINGS.primary
-        ? template.primary
-        : theme.primary,
-    background:
-      theme.background === DEFAULT_THEME_SETTINGS.background
-        ? template.background
-        : theme.background,
-    text:
-      theme.text === DEFAULT_THEME_SETTINGS.text
-        ? template.text
-        : theme.text,
-    accent:
-      theme.accent === DEFAULT_THEME_SETTINGS.accent
-        ? template.accent
-        : theme.accent,
-    card:
-      theme.card === DEFAULT_THEME_SETTINGS.card
-        ? template.card
-        : theme.card,
-  };
+// Only gold tenants poll the gold price API.
+function MarketPriceGate({
+  enabled,
+  children,
+  tenantId,
+}: {
+  enabled: boolean;
+  children: ReactNode;
+  tenantId: string;
+}) {
+  return enabled ? <MarketPriceProvider tenantId={tenantId}>{children}</MarketPriceProvider> : children;
 }
 
 function getSubscriptionWarning(
   status: StorefrontStore["status"],
   expiryDate: string | null,
 ): string {
-  if (status === "trial") {
-    return "این فروشگاه در دوره آزمایشی قرار دارد.";
-  }
+  if (status === "trial") return "";
   if (!expiryDate) {
     return "";
   }

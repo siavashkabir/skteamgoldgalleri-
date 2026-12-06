@@ -8,9 +8,12 @@ import {
   type StorefrontProduct,
   type StorefrontStore,
 } from "@/lib/storefront-types";
+import { filterModulesForBusiness } from "@/lib/business-categories";
+import { isValidTenantDomain, normalizeTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
+import { resolveTenantDomain } from "@/lib/tenant-domain-resolver";
 
 type StorefrontDatabase = Awaited<ReturnType<typeof getDbClient>>;
 
@@ -18,7 +21,9 @@ const fallbackDefaultStore: StorefrontStore = {
   id: DEFAULT_TENANT_ID,
   slug: DEFAULT_STORE_SLUG,
   name: "گالری طلای امیر",
+  domain: null,
   description: "",
+  showcaseDescription: null,
   instagramUrl: null,
   telegramUrl: null,
   whatsappUrl: null,
@@ -35,7 +40,7 @@ const fallbackDefaultStore: StorefrontStore = {
   expiryDate: null,
   templateId: "luxury",
   businessType: null,
-  enabledModules: ["ecommerce", "gallery"],
+  enabledModules: ["ecommerce", "gallery", "gold_prices"],
 };
 
 let warnedAboutBuildFallback = false;
@@ -44,17 +49,15 @@ async function getStorefrontDatabase(): Promise<StorefrontDatabase | null> {
   try {
     return await getDbClient();
   } catch (error) {
-    if (
-      process.env.NEXT_PHASE !== "phase-production-build" ||
-      !(error instanceof Error) ||
-      error.message !== "Missing required environment variable: TURSO_DATABASE_URL"
-    ) {
-      throw error;
-    }
-
     if (!warnedAboutBuildFallback) {
+      const isMissingDatabaseEnv =
+        error instanceof Error &&
+        error.message.includes("Missing required environment variable");
       console.warn(
-        "TURSO_DATABASE_URL is missing during the production build; using fallback storefront data.",
+        isMissingDatabaseEnv
+          ? "Database environment variables are missing; using fallback storefront data."
+          : "Database is unavailable; using fallback storefront data.",
+        error,
       );
       warnedAboutBuildFallback = true;
     }
@@ -65,85 +68,71 @@ async function getStorefrontDatabase(): Promise<StorefrontDatabase | null> {
 export async function getStoreBySlug(
   slug: string,
 ): Promise<StorefrontStore | null> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
-    return slug.toLowerCase() === DEFAULT_TENANT_ID ||
-        slug.toLowerCase() === DEFAULT_STORE_SLUG
-      ? fallbackDefaultStore
-      : null;
-  }
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) {
+      return slug.toLowerCase() === DEFAULT_TENANT_ID ||
+          slug.toLowerCase() === DEFAULT_STORE_SLUG
+        ? fallbackDefaultStore
+        : null;
+    }
 
-  const shopsTable = await db.execute(
-    `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shops'`,
-  );
-  const result = shopsTable.rows.length
-    ? await db.execute({
-        sql:         `SELECT t.id, t.name, t.description, t.instagram_url,
-                     t.telegram_url, t.whatsapp_url, t.logo_url, t.hero_title,
-                     t.hero_subtitle, t.phone_numbers, t.address_text,
-                     t.location_url, t.social_links, t.toman_rate,
-                     t.theme_settings, t.status, t.expiry_date, t.template_id,
-                     t.business_type, t.enabled_modules
-              FROM tenants t
-              WHERE lower(t.id) = lower(?)
-                 OR lower(COALESCE(t.domain, '')) = lower(?)
-                 OR (
-                   lower(t.id) = lower(?)
-                   AND lower(?) = lower(?)
-                 )
-                 OR EXISTS (
-                   SELECT 1 FROM shops s
-                   WHERE lower(s.slug) = lower(?)
-                     AND (
-                       s.name = t.name
-                       OR (SELECT COUNT(*) FROM tenants) = 1
-                     )
-                 )
-              ORDER BY CASE
-                WHEN lower(t.id) = lower(?) THEN 0
-                ELSE 1
-              END
-              LIMIT 1`,
-        args: [
-          slug,
-          slug,
-          DEFAULT_TENANT_ID,
-          slug,
-          DEFAULT_STORE_SLUG,
-          slug,
-          slug,
-        ],
+    const shopsTable = await db.execute(
+      `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shops'`,
+    );
+
+    const normalizedSlug = slug.trim().toLowerCase();
+    const lookupSlug =
+      normalizedSlug === DEFAULT_STORE_SLUG
+        ? DEFAULT_TENANT_ID
+        : normalizedSlug;
+    const result = shopsTable.rows.length
+      ? await db.execute({
+        sql: `SELECT t.id, t.name, t.domain, t.description,
+               t.showcase_description, t.instagram_url,
+               t.telegram_url, t.whatsapp_url, t.logo_url, t.hero_title,
+               t.hero_subtitle, t.phone_numbers, t.address_text,
+               t.location_url, t.social_links, t.toman_rate,
+               t.theme_settings, t.status, t.expiry_date, t.template_id,
+               t.business_type, t.enabled_modules, t.show_header_widget,
+               t.show_chart, t.chart_type, t.chart_color, t.enabled_currencies
+        FROM tenants t
+        WHERE lower(t.id) = ? LIMIT 1`,
+        args: [lookupSlug],
       })
     : await db.execute({
-        sql:         `SELECT id, name, description, instagram_url, telegram_url,
-                     whatsapp_url, logo_url, hero_title, hero_subtitle,
-                     phone_numbers, address_text, location_url, social_links,
-                     toman_rate, theme_settings, status, expiry_date, template_id,
-                     business_type, enabled_modules
-              FROM tenants
-              WHERE lower(id) = lower(?)
-                 OR lower(COALESCE(domain, '')) = lower(?)
-                 OR (
-                   lower(id) = lower(?)
-                   AND lower(?) = lower(?)
-                 )
-              LIMIT 1`,
-        args: [slug, slug, DEFAULT_TENANT_ID, slug, DEFAULT_STORE_SLUG],
+        sql: `SELECT id, name, domain, description, showcase_description,
+               instagram_url, telegram_url, whatsapp_url, logo_url, hero_title,
+               hero_subtitle, phone_numbers, address_text, location_url,
+               social_links, toman_rate, theme_settings, status, expiry_date,
+               template_id, business_type, enabled_modules, show_header_widget,
+               show_chart, chart_type, chart_color, enabled_currencies
+        FROM tenants
+        WHERE lower(id) = ? LIMIT 1`,
+        args: [lookupSlug],
       });
+  
   const row = result.rows[0];
   if (!row) {
     return null;
   }
 
-  const rawName = String(row.name);
+  const rawName = row.name == null ? "فروشگاه" : String(row.name);
   const tenantId = String(row.id);
+  const businessType =
+    row.business_type === null ? null : String(row.business_type);
   return {
     id: tenantId,
     slug: tenantId.toLowerCase() === DEFAULT_TENANT_ID
       ? DEFAULT_STORE_SLUG
       : tenantId,
     name: tenantId === DEFAULT_TENANT_ID ? "گالری طلای امیر" : rawName,
+    domain: row.domain === null ? null : String(row.domain),
     description: row.description === null ? "" : String(row.description),
+    showcaseDescription:
+      row.showcase_description === null
+        ? null
+        : String(row.showcase_description),
     instagramUrl:
       row.instagram_url === null ? null : String(row.instagram_url),
     telegramUrl: row.telegram_url === null ? null : String(row.telegram_url),
@@ -155,38 +144,84 @@ export async function getStoreBySlug(
     addressText: row.address_text === null ? null : String(row.address_text),
     locationUrl: row.location_url === null ? null : String(row.location_url),
     socialLinks: parseStringRecord(row.social_links),
-    tomanRate: row.toman_rate === null ? null : Number(row.toman_rate),
+    tomanRate: parseNullableNumber(row.toman_rate),
     themeSettings: parseThemeSettings(row.theme_settings),
     status: readTenantStatus(row.status),
     expiryDate: row.expiry_date === null ? null : String(row.expiry_date),
     templateId: readTemplateId(row.template_id),
-    businessType:
-      row.business_type === null ? null : String(row.business_type),
-    enabledModules: parseTenantModules(row.enabled_modules),
+    businessType,
+    enabledModules: filterModulesForBusiness(
+      businessType,
+      parseTenantModules(row.enabled_modules),
+    ),
+    show_header_widget:
+      row.show_header_widget == null ? true : Number(row.show_header_widget) === 1,
+    show_chart:
+      row.show_chart == null ? true : Number(row.show_chart) === 1,
+    chart_type: row.chart_type === "bar" ? "bar" : "line",
+    chart_color:
+      row.chart_color == null ? null : String(row.chart_color),
+    enabled_currencies:
+      row.enabled_currencies == null
+        ? JSON.stringify(
+            businessType === "auto_parts"
+              ? ["USD", "EUR", "AED", "TRY", "CNY"]
+              : ["USD", "EUR", "AED", "TRY", "CNY"],
+          )
+        : String(row.enabled_currencies),
   };
+  } catch (error) {
+    console.error(`Could not load storefront "${slug}":`, error);
+    return slug.toLowerCase() === DEFAULT_TENANT_ID ||
+      slug.toLowerCase() === DEFAULT_STORE_SLUG
+      ? fallbackDefaultStore
+      : null;
+  }
+}
+
+export async function getStoreSlugByDomain(host: string): Promise<string | null> {
+  try {
+    if (/[/?#]/.test(host)) return null;
+    const normalizedHost = normalizeTenantDomain(host)
+      .replace(/^https?:\/\//i, "")
+      .replace(/:\d+$/, "")
+      .replace(/\.$/, "");
+    return isValidTenantDomain(normalizedHost)
+      ? await resolveTenantDomain(normalizedHost)
+      : null;
+  } catch (error) {
+    console.error("Could not resolve custom storefront domain:", error);
+    return null;
+  }
 }
 
 export async function getStorefrontBanner(): Promise<string> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) {
+      return "";
+    }
+    const result = await db.execute(
+      "SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1",
+    );
+    return result.rows[0]?.banner_text == null
+      ? ""
+      : String(result.rows[0].banner_text);
+  } catch (error) {
+    console.error("Could not load storefront banner:", error);
     return "";
   }
-  const result = await db.execute(
-    "SELECT banner_text FROM master_settings WHERE id = 'global' LIMIT 1",
-  );
-  return result.rows[0]?.banner_text == null
-    ? ""
-    : String(result.rows[0].banner_text);
 }
 
 export async function getStorefrontCatalog(tenantId: string): Promise<{
   categories: StorefrontCategory[];
   products: StorefrontProduct[];
 }> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
-    return { categories: [], products: [] };
-  }
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) {
+      return { categories: [], products: [] };
+    }
 
   const [categoryResult, productColumnsResult] = await Promise.all([
     db.execute({
@@ -216,6 +251,7 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
       : "NULL";
   const productResult = await db.execute({
     sql: `SELECT p.id, p.${nameColumn} AS product_name, p.price, p.weight,
+                 ${columns.has("labor_percentage") ? "p.labor_percentage" : "NULL"} AS labor_percentage,
                  ${descriptionColumn} AS description,
                  ${imageColumn} AS image_url,
                  ${categoryIdColumn} AS category_id,
@@ -237,7 +273,7 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
     args: [tenantId, tenantId],
   });
 
-  return {
+    return {
     categories: categoryResult.rows.map((row) => ({
       id: String(row.id),
       name: String(row.name),
@@ -247,8 +283,9 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
     products: productResult.rows.map((row) => ({
       id: String(row.id),
       name: String(row.product_name ?? ""),
-      price: row.price === null ? null : Number(row.price),
-      weight: row.weight === null ? null : Number(row.weight),
+      price: parseNullableNumber(row.price),
+      weight: parseNullableNumber(row.weight),
+      laborPercentage: parseNullableNumber(row.labor_percentage),
       description: row.description === null ? "" : String(row.description),
       imageUrl: row.image_url === null ? null : String(row.image_url),
       categoryId: row.category_id === null ? null : String(row.category_id),
@@ -257,41 +294,46 @@ export async function getStorefrontCatalog(tenantId: string): Promise<{
       specifications: parseStringRecord(row.specifications),
       customFields: parseStringRecord(row.custom_fields),
       images: parseStringArray(row.images),
-      ratingAverage:
-        row.rating_average === null ? null : Number(row.rating_average),
-      ratingCount: Number(row.rating_count),
+      ratingAverage: parseNullableNumber(row.rating_average),
+      ratingCount: parseNonNegativeNumber(row.rating_count),
     })),
-  };
+    };
+  } catch (error) {
+    console.error("Could not load storefront catalog:", error);
+    return { categories: [], products: [] };
+  }
 }
 
 export async function getStorefrontCategories(
   tenantId: string,
 ): Promise<StorefrontCategory[]> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) return [];
+
+    const result = await db.execute({
+      sql: "SELECT id, name, parent_id FROM categories WHERE tenant_id = ? ORDER BY name",
+      args: [tenantId],
+    });
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      parentId: row.parent_id === null ? null : String(row.parent_id),
+      slug: categorySlug(String(row.name)),
+    }));
+  } catch (error) {
+    console.error("Could not load storefront categories:", error);
     return [];
   }
-
-  const result = await db.execute({
-    sql: "SELECT id, name, parent_id FROM categories WHERE tenant_id = ? ORDER BY name",
-    args: [tenantId],
-  });
-  return result.rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    parentId: row.parent_id === null ? null : String(row.parent_id),
-    slug: categorySlug(String(row.name)),
-  }));
 }
 
 export async function getVisibleProduct(
   tenantId: string,
   productId: string,
 ): Promise<StorefrontProduct | null> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
-    return null;
-  }
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) return null;
 
   const productColumnsResult = await db.execute("PRAGMA table_info(products)");
   const columns = new Set(
@@ -315,6 +357,7 @@ export async function getVisibleProduct(
       : "NULL";
   const result = await db.execute({
     sql: `SELECT p.id, p.${nameColumn} AS product_name, p.price, p.weight,
+                 ${columns.has("labor_percentage") ? "p.labor_percentage" : "NULL"} AS labor_percentage,
                  ${descriptionColumn} AS description,
                  ${imageColumn} AS image_url,
                  ${categoryIdColumn} AS category_id,
@@ -336,12 +379,13 @@ export async function getVisibleProduct(
     args: [tenantId, tenantId, productId],
   });
   const row = result.rows[0];
-  return row
+    return row
     ? {
         id: String(row.id),
         name: String(row.product_name ?? ""),
-        price: row.price === null ? null : Number(row.price),
-        weight: row.weight === null ? null : Number(row.weight),
+        price: parseNullableNumber(row.price),
+        weight: parseNullableNumber(row.weight),
+        laborPercentage: parseNullableNumber(row.labor_percentage),
         description: row.description === null ? "" : String(row.description),
         imageUrl: row.image_url === null ? null : String(row.image_url),
         categoryId: row.category_id === null ? null : String(row.category_id),
@@ -350,50 +394,68 @@ export async function getVisibleProduct(
         specifications: parseStringRecord(row.specifications),
         customFields: parseStringRecord(row.custom_fields),
         images: parseStringArray(row.images),
-        ratingAverage:
-          row.rating_average === null ? null : Number(row.rating_average),
-        ratingCount: Number(row.rating_count),
+        ratingAverage: parseNullableNumber(row.rating_average),
+        ratingCount: parseNonNegativeNumber(row.rating_count),
       }
     : null;
+  } catch (error) {
+    console.error("Could not load storefront product:", error);
+    return null;
+  }
 }
 
 export async function getStorefrontCustomerState(tenantId: string): Promise<{
   wishlistedProductIds: string[];
 } | null> {
-  const db = await getStorefrontDatabase();
-  if (!db) {
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) return null;
+
+    const profile = await getOptionalAuthenticatedProfile();
+    if (
+      !profile ||
+      profile.role !== "customer" ||
+      profile.tenantId !== tenantId
+    ) {
+      return null;
+    }
+
+    const result = await db.execute({
+      sql: "SELECT product_id FROM wishlist WHERE tenant_id = ? AND customer_id = ?",
+      args: [tenantId, profile.userId],
+    });
+    return {
+      wishlistedProductIds: result.rows.map((row) => String(row.product_id)),
+    };
+  } catch (error) {
+    console.error("Could not load storefront customer state:", error);
     return null;
   }
-
-  const profile = await getOptionalAuthenticatedProfile();
-  if (
-    !profile ||
-    profile.role !== "customer" ||
-    profile.tenantId !== tenantId
-  ) {
-    return null;
-  }
-
-  const result = await db.execute({
-    sql: "SELECT product_id FROM wishlist WHERE tenant_id = ? AND customer_id = ?",
-    args: [tenantId, profile.userId],
-  });
-  return {
-    wishlistedProductIds: result.rows.map((row) => String(row.product_id)),
-  };
 }
 
 function parseStringArray(value: unknown): string[] {
+  if (value == null) return [];
   let parsed: unknown;
   try {
     parsed = typeof value === "string" ? JSON.parse(value) : value;
   } catch {
-    throw new Error("فهرست JSON ذخیره‌شده فروشگاه معتبر نیست.");
+    return [];
   }
   if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) {
-    throw new Error("فهرست JSON ذخیره‌شده فروشگاه معتبر نیست.");
+    return [];
   }
   return parsed;
+}
+
+function parseNullableNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseNonNegativeNumber(value: unknown): number {
+  const parsed = parseNullableNumber(value);
+  return parsed === null ? 0 : Math.max(0, parsed);
 }
 
 function readTenantStatus(value: unknown): StorefrontStore["status"] {
@@ -417,11 +479,12 @@ function readTemplateId(value: unknown): StorefrontStore["templateId"] {
 }
 
 function parseStringRecord(value: unknown): Record<string, string> {
+  if (value == null) return {};
   let parsed: unknown;
   try {
     parsed = typeof value === "string" ? JSON.parse(value) : value;
   } catch {
-    throw new Error("مقدار JSON تنظیمات فروشگاه معتبر نیست.");
+    return {};
   }
   if (
     !parsed ||
@@ -429,7 +492,7 @@ function parseStringRecord(value: unknown): Record<string, string> {
     Array.isArray(parsed) ||
     !Object.values(parsed).every((item) => typeof item === "string")
   ) {
-    throw new Error("مقدار JSON تنظیمات فروشگاه معتبر نیست.");
+    return {};
   }
   return parsed as Record<string, string>;
 }

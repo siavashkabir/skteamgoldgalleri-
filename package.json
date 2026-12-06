@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build",
+    "build": "next build --webpack",
     "pages:build": "npx opennextjs-cloudflare build",
     "preview": "npx opennextjs-cloudflare build && npx opennextjs-cloudflare preview",
     "deploy": "npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy",
@@ -15,23 +15,31 @@
     "db:migrate-master-admin": "node --env-file=.env.local scripts/migrate-master-admin.mjs",
     "db:migrate-tenant-ownership": "node --env-file=.env.local scripts/migrate-tenant-ownership.mjs",
     "db:migrate-features": "node --env-file=.env.local scripts/migrate-customer-features.mjs",
+    "db:migrate-ai": "node --env-file=.env.local scripts/migrate-ai-gateway.mjs",
+    "db:migrate-ai-persona": "node --env-file=.env.local scripts/migrate-ai-persona.mjs",
+    "db:migrate-ai-bookings": "node --env-file=.env.local scripts/migrate-ai-bookings.mjs",
+    "db:migrate-market": "node --env-file=.env.local scripts/migrate-market-prices.mjs && node --env-file=.env.local scripts/migrate-auto-parts-currencies.mjs",
     "db:migrate-modules": "node --env-file=.env.local scripts/migrate-platform-modules.mjs",
+    "db:migrate-business-categories": "node --env-file=.env.local scripts/migrate-business-categories.mjs",
+    "generate:business-configs": "node scripts/generate-business-configs.mjs",
     "db:init-storage": "node --env-file=.env.local scripts/init-storage.mjs",
     "db:seed-admin": "node --env-file=.env.local scripts/seed-admin.mjs",
-    "db:seed-products": "node --env-file=.env.local scripts/seed-products.mjs"
+    "db:seed-products": "node --env-file=.env.local scripts/seed-products.mjs",
+    "db:fix-tenants": "node --env-file=.env.local fix-db.js"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "@opennextjs/cloudflare": "^1.20.17",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
+    "framer-motion": "^14.14.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.10.1"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/postcss": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

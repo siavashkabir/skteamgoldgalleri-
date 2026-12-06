@@ -2,13 +2,22 @@ import type { ThemeSettings } from "@/lib/theme-settings";
 import type { TenantModule } from "@/lib/tenant-modules";
 
 export const DEFAULT_TENANT_ID = "team-gold-system";
-export const DEFAULT_STORE_SLUG = "skteam";
+export const DEFAULT_STORE_SLUG = "default";
 
 export type StorefrontStore = {
+  show_header_widget?: number | boolean | null;
+  show_chart?: number | boolean | null;
+  chart_type?: string | null;
+  chart_color?: string | null;
+  enabled_currencies?: string | null;
+  category?: string | null;
+  owner_password?: string | null;
   id: string;
   slug: string;
   name: string;
+  domain: string | null;
   description: string;
+  showcaseDescription: string | null;
   instagramUrl: string | null;
   telegramUrl: string | null;
   whatsappUrl: string | null;
@@ -40,6 +49,7 @@ export type StorefrontProduct = {
   name: string;
   price: number | null;
   weight: number | null;
+  laborPercentage: number | null;
   description: string;
   imageUrl: string | null;
   categoryId: string | null;

@@ -1,0 +1,29 @@
+{
+  "id": "rent-lease",
+  "group": "building",
+  "label": "رهن و اجاره",
+  "template_id": "corporate",
+  "hero_style": "building",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#1f6f5c",
+    "background": "#f3f6f4",
+    "text": "#16302a",
+    "accent": "#5aa88f",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "رهن و اجاره",
+    "hero_subtitle": "همراهی مطمئن از مشاوره تا تحویل، با نمونه‌کارهای واقعی",
+    "description": "فایل‌های به‌روز رهن و اجاره با بازدید هماهنگ و قرارداد رسمی.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

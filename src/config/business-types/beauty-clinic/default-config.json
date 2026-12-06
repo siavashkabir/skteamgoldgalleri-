@@ -1,0 +1,29 @@
+{
+  "id": "beauty-clinic",
+  "group": "health",
+  "label": "کلینیک زیبایی",
+  "template_id": "medical",
+  "hero_style": "beauty",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#b34a76",
+    "background": "#fff5f8",
+    "text": "#3a1a28",
+    "accent": "#e59ab8",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "کلینیک زیبایی",
+    "hero_subtitle": "مراقبت حرفه‌ای در محیطی آرام؛ همین حالا نوبت خود را رزرو کنید",
+    "description": "خدمات پوست، مو و زیبایی با دستگاه‌های استاندارد و متخصصان مجرب.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

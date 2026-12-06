@@ -21,6 +21,7 @@ export type CartItem = {
   name: string;
   price: number;
   weight: number | null;
+  laborPercentage: number | null;
   imageUrl: string | null;
   quantity: number;
 };
@@ -77,6 +78,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
             name: product.name,
             price,
             weight: product.weight,
+            laborPercentage: product.laborPercentage,
             imageUrl: product.imageUrl,
             quantity: 1,
           },
@@ -150,6 +152,9 @@ function isCartItem(value: unknown): value is CartItem {
     item.price > 0 &&
     ((typeof item.weight === "number" && Number.isFinite(item.weight)) ||
       item.weight === null) &&
+    (typeof item.laborPercentage === "number" &&
+      Number.isFinite(item.laborPercentage) ||
+      item.laborPercentage === null) &&
     (typeof item.imageUrl === "string" || item.imageUrl === null) &&
     Number.isInteger(item.quantity) &&
     Number(item.quantity) > 0 &&

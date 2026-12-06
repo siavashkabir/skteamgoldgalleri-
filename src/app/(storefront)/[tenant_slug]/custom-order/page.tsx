@@ -2,8 +2,23 @@ import { notFound, redirect } from "next/navigation";
 import { getOptionalCustomerContext } from "@/lib/admin-context";
 import { getStoreBySlug } from "@/lib/storefront-data";
 import CustomOrderContent from "../../custom-order/custom-order-content";
+import { Suspense } from "react";
 
-export default async function TenantCustomOrderPage({
+export default function TenantCustomOrderPage({
+  params,
+}: {
+  params: Promise<{ tenant_slug: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={<main className="min-h-[50vh] bg-[var(--color-bg)]" aria-busy="true" />}
+    >
+      <TenantCustomOrderContent params={params} />
+    </Suspense>
+  );
+}
+
+async function TenantCustomOrderContent({
   params,
 }: {
   params: Promise<{ tenant_slug: string }>;
@@ -14,11 +29,9 @@ export default async function TenantCustomOrderPage({
 
   const customer = await getOptionalCustomerContext();
   if (!customer) {
-    redirect(
-      `/login?next=${encodeURIComponent(`/${store.slug}/custom-order`)}`,
-    );
+    redirect("/login");
   }
   if (customer.tenantId !== store.id) notFound();
 
-  return <CustomOrderContent returnPath={`/${store.slug}/custom-order`} />;
+  return <CustomOrderContent returnPath="/custom-order" />;
 }

@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import LoginForm from "./login-form";
+import { getRequestStoreSlug } from "@/lib/request-store";
+import { getStoreBySlug } from "@/lib/storefront-data";
+import Image from "next/image";
 
 
 export default function LoginPage(props: PageProps<"/login">) {
@@ -24,10 +27,8 @@ async function LoginPageContent({
 }) {
   const query = await searchParams;
   const nextPath = safeNextPath(query.next);
-  const tenantSlug = getTenantSlugFromPath(nextPath);
-  const registerHref = tenantSlug
-    ? `/register?tenant=${encodeURIComponent(tenantSlug)}`
-    : "/register";
+  const tenantSlug = await getRequestStoreSlug();
+  const tenant = tenantSlug ? await getStoreBySlug(tenantSlug) : null;
   const accessDenied =
     (Array.isArray(query.error) ? query.error[0] : query.error) ===
     "access_denied";
@@ -60,23 +61,29 @@ async function LoginPageContent({
           <div className="absolute -bottom-20 -right-8 h-[24rem] w-[24rem] rounded-full border border-[#d6ad56]/15" />
           <div className="absolute bottom-8 right-16 h-[18rem] w-[18rem] rounded-full border border-[#d6ad56]/20" />
 
-          <Brand />
+          <Brand
+            description={tenant?.description}
+            logoUrl={tenant?.logoUrl}
+            name={tenant?.name}
+          />
 
           <div className="relative z-10 max-w-md">
             <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e4c474]/20 bg-[#d6ad56]/10 text-[#e4c474]">
               <SparkleIcon />
             </div>
             <p className="mb-3 text-sm font-medium text-[#d6ad56]">
-              مدیریت هوشمند، تجربه‌ای لوکس
+              {tenant ? `ورود به ${tenant.name}` : "مدیریت هوشمند کسب‌وکارها"}
             </p>
             <h1 className="text-4xl font-semibold leading-[1.55] tracking-tight text-[#f5f0e2] xl:text-5xl">
-              فروشگاه‌های خود را
+              {tenant ? tenant.heroTitle || tenant.name : "کسب‌وکارهای خود را"}
               <br />
-              <span className="text-[#d6ad56]">یک‌جا مدیریت کنید.</span>
+              <span className="text-[#d6ad56]">
+                {tenant ? "به حساب خود خوش آمدید." : "یک‌جا مدیریت کنید."}
+              </span>
             </h1>
             <p className="mt-5 max-w-sm text-base leading-8 text-[#b8b2a3]">
-              به گالری طلای امیر خوش آمدید؛ تجربه‌ای ساده و حرفه‌ای برای
-              حرفه‌ای‌تر بر کسب‌وکار شما.
+              {tenant?.description ||
+                "به فضای مدیریت امن و حرفه‌ای کسب‌وکارهای خود خوش آمدید."}
             </p>
           </div>
 
@@ -89,7 +96,11 @@ async function LoginPageContent({
         <section className="flex items-center justify-center px-6 py-12 sm:px-12 lg:px-14 xl:px-20">
           <div className="w-full max-w-md">
             <div className="mb-10 lg:hidden">
-              <Brand />
+              <Brand
+                description={tenant?.description}
+                logoUrl={tenant?.logoUrl}
+                name={tenant?.name}
+              />
             </div>
             <div className="mb-9">
               <p className="mb-3 text-sm font-medium text-[#d6ad56]">
@@ -118,12 +129,12 @@ async function LoginPageContent({
                 نشست شما به پایان رسید. لطفاً دوباره وارد شوید.
               </p>
             ) : null}
-            <LoginForm />
+            <LoginForm isTenant={Boolean(tenant)} />
             <div className="mt-5 flex justify-between gap-4 text-xs">
               <Link className="text-[#aaa79b] hover:text-[#e2c16d]" href="/forgot-password">
                 فراموشی رمز عبور
               </Link>
-              <Link className="text-[#e2c16d] hover:text-[#f0d48f]" href={registerHref}>
+              <Link className="text-[#e2c16d] hover:text-[#f0d48f]" href={tenantSlug ? `/register?tenant=${encodeURIComponent(tenantSlug)}` : "/register"}>
                 ثبت‌نام مشتری
               </Link>
             </div>
@@ -138,18 +149,6 @@ async function LoginPageContent({
   );
 }
 
-function getTenantSlugFromPath(path: string): string | null {
-  const slug = path.split("/")[1];
-  if (
-    !slug ||
-    ["admin", "master-admin", "profile", "login", "register", "cart", "checkout", "wishlist", "contact", "custom-order"].includes(slug) ||
-    !/^[a-zA-Z0-9-]{1,120}$/.test(slug)
-  ) {
-    return null;
-  }
-  return slug;
-}
-
 function safeNextPath(value: string | string[] | undefined): string {
   const path = Array.isArray(value) ? value[0] : value;
   return path &&
@@ -160,18 +159,39 @@ function safeNextPath(value: string | string[] | undefined): string {
     : "/";
 }
 
-function Brand() {
+function Brand({
+  name,
+  description,
+  logoUrl,
+}: {
+  name?: string;
+  description?: string | null;
+  logoUrl?: string | null;
+}) {
   return (
     <div className="relative z-10 flex items-center gap-3">
       <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#e2c16d]/30 bg-[#d6ad56]/10 text-[#e2c16d]">
-        <span className="text-xl font-semibold">ت</span>
+        {logoUrl ? (
+          <Image
+            alt={name || ""}
+            className="h-full w-full rounded-2xl object-cover"
+            height={44}
+            src={logoUrl}
+            unoptimized
+            width={44}
+          />
+        ) : (
+          <span className="text-sm font-semibold">
+            {name?.trim().slice(0, 1) || "س"}
+          </span>
+        )}
       </div>
       <div>
         <p className="text-sm font-semibold tracking-wide text-[#f4eddd]">
-          گالری طلای امیر
+          {name || "سکوی مدیریت"}
         </p>
         <p className="mt-0.5 text-[10px] tracking-[0.18em] text-[#9c927a]">
-          GALLERY MANAGEMENT
+          {name ? description?.slice(0, 48) || "حساب کاربری" : "BUSINESS PLATFORM"}
         </p>
       </div>
     </div>

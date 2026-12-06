@@ -40,7 +40,10 @@ const schema = [
     kyc_data TEXT NOT NULL DEFAULT '{}',
     license_url TEXT,
     legal_agreed_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    ai_config TEXT NOT NULL DEFAULT '{}',
+    enabled_currencies TEXT NOT NULL DEFAULT '["USD","EUR","AED","TRY","CNY"]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
   `CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY,
@@ -124,6 +127,10 @@ const schema = [
     phone TEXT NOT NULL,
     service_id TEXT,
     booking_date TEXT NOT NULL,
+    booking_time TEXT,
+    notes TEXT,
+    source TEXT NOT NULL DEFAULT 'website',
+    conversation_id TEXT,
     status TEXT NOT NULL DEFAULT 'pending'
   )`,
   `CREATE TABLE IF NOT EXISTS reviews (
@@ -144,6 +151,36 @@ const schema = [
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (tenant_id, customer_id, product_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS reel_settings (
+    tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+    show_logo INTEGER NOT NULL DEFAULT 1,
+    logo_position TEXT NOT NULL DEFAULT 'top-right',
+    logo_size INTEGER NOT NULL DEFAULT 96,
+    logo_opacity INTEGER NOT NULL DEFAULT 90,
+    show_preroll INTEGER NOT NULL DEFAULT 1,
+    show_postroll INTEGER NOT NULL DEFAULT 1,
+    allow_download INTEGER NOT NULL DEFAULT 0,
+    max_duration INTEGER NOT NULL DEFAULT 60,
+    text_font TEXT NOT NULL DEFAULT 'Vazirmatn, Arial',
+    text_size INTEGER NOT NULL DEFAULT 42,
+    text_color TEXT NOT NULL DEFAULT '#ffffff',
+    subtitle_font TEXT NOT NULL DEFAULT 'Vazirmatn, Arial',
+    subtitle_size INTEGER NOT NULL DEFAULT 34,
+    subtitle_color TEXT NOT NULL DEFAULT '#ffffff',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS reels (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL REFERENCES tenants(id),
+    title TEXT NOT NULL,
+    video_url TEXT NOT NULL,
+    thumbnail_url TEXT,
+    caption TEXT NOT NULL DEFAULT '',
+    is_published INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
   `CREATE TABLE IF NOT EXISTS platform_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -159,6 +196,39 @@ const schema = [
     id TEXT PRIMARY KEY DEFAULT 'global',
     banner_text TEXT NOT NULL DEFAULT ''
   )`,
+  `CREATE TABLE IF NOT EXISTS ai_providers (
+    tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (provider IN ('groq', 'mistral', 'openrouter', 'custom')),
+    api_key_encrypted TEXT,
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+    last_ping_at TEXT,
+    last_ping_ok INTEGER,
+    last_ping_error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tenant_id, provider)
+  )`,
+  `CREATE TABLE IF NOT EXISTS ai_conversations (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    customer_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+    visitor_id TEXT,
+    title TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS ai_messages (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+    tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    provider TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
 ];
 
 async function ensureColumn(table, column, definition) {
@@ -171,6 +241,19 @@ async function ensureColumn(table, column, definition) {
 
 try {
   await client.batch(schema, "write");
+  await client.batch(
+    [
+      `CREATE INDEX IF NOT EXISTS ai_providers_tenant_priority_idx
+        ON ai_providers (tenant_id, enabled, priority)`,
+      `CREATE INDEX IF NOT EXISTS ai_conversations_tenant_updated_idx
+        ON ai_conversations (tenant_id, updated_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS ai_conversations_visitor_idx
+        ON ai_conversations (tenant_id, visitor_id, updated_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS ai_messages_conversation_idx
+        ON ai_messages (conversation_id, created_at)`,
+    ],
+    "write",
+  );
 
   for (const [column, definition] of [
     ["description", "TEXT"],
@@ -288,7 +371,8 @@ try {
        AND name IN ('tenants', 'profiles', 'categories', 'products',
                     'cart_items', 'orders', 'order_items', 'custom_orders',
                     'reviews', 'wishlist', 'platform_settings', 'master_tools',
-                    'master_settings', 'bookings')`,
+                    'master_settings', 'bookings', 'ai_providers',
+                    'ai_conversations', 'ai_messages')`,
   );
   const createdTables = new Set(result.rows.map((row) => row.name));
   const expectedTables = [
@@ -306,6 +390,9 @@ try {
     "master_tools",
     "master_settings",
     "bookings",
+    "ai_providers",
+    "ai_conversations",
+    "ai_messages",
   ];
   const missingTables = expectedTables.filter(
     (table) => !createdTables.has(table),

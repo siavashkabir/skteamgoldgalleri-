@@ -1,0 +1,29 @@
+{
+  "id": "detailing",
+  "group": "automotive",
+  "label": "دیتیلینگ",
+  "template_id": "corporate",
+  "hero_style": "jewel",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#d4af37",
+    "background": "#0a0a0a",
+    "text": "#ffffff",
+    "accent": "#e2c16d",
+    "card": "#151514"
+  },
+  "content": {
+    "hero_title": "دیتیلینگ",
+    "hero_subtitle": "خدمات تخصصی خودرو با تجهیزات روز و تضمین کیفیت کار",
+    "description": "دیتیلینگ و محافظت نانو خودرو برای درخششی همچون روز اول.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

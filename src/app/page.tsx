@@ -1,35 +1,56 @@
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { db } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
+import { getRequestStoreSlug } from "@/lib/request-store";
+import StorefrontDefaultLayout from "./(storefront)/storefront-default-layout";
+import StorefrontPage from "./(storefront)/[tenant_slug]/page";
+import { StorefrontProvider } from "./(storefront)/storefront-provider";
 
 export default async function Home() {
-  const headersList = await headers();
-  const hostname = headersList.get("host") || "";
-  const cleanHostname = hostname.split(":")[0].toLowerCase();
-
-  if (cleanHostname.includes("localhost") || cleanHostname.includes("127.0.0.1")) {
-    redirect("/skteam");
+  const requestHeaders = await headers();
+  const hostname = (
+    requestHeaders.get("x-forwarded-host")?.split(",")[0] ??
+    requestHeaders.get("host") ??
+    ""
+  ).trim().toLowerCase().split(":")[0];
+  if (hostname === "panel.skteam.ir") {
+    redirect("/master-login");
   }
 
-  // 🚀 خواندن داینامیک از دیتابیس
+  let requestStoreSlug: string | null = null;
   try {
-    // جستجوی دقیق‌تر (حذف فاصله‌ها و حروف بزرگ/کوچک)
-    const result = await db.execute({
-      sql: "SELECT slug FROM tenants WHERE lower(trim(domain)) = ? LIMIT 1",
-      args: [cleanHostname],
-    });
-
-    if (result.rows.length > 0) {
-      const slug = String(result.rows[0].slug);
-      redirect(`/${slug}`);
-    } else {
-      // اگر توی دیتابیس نبود، سعی کن از خود دامنه استفاده کنی (مثلاً originalcar)
-      const domainPrefix = cleanHostname.split('.')[0];
-      redirect(`/${domainPrefix}`); 
-    }
+    requestStoreSlug = await getRequestStoreSlug();
   } catch (error) {
-    console.error("Domain routing error:", error);
-    // در صورت خطای دیتابیس، برو به طلا
-    redirect("/skteam");
+    console.error("Could not resolve the storefront host:", error);
   }
+  if (requestStoreSlug) {
+    return (
+      <StorefrontProvider>
+        <StorefrontDefaultLayout>
+          <StorefrontPage
+            params={Promise.resolve({ tenant_slug: requestStoreSlug })}
+            searchParams={Promise.resolve({})}
+          />
+        </StorefrontDefaultLayout>
+      </StorefrontProvider>
+    );
+  }
+
+  let profile = null;
+  try {
+    profile = await getOptionalAuthenticatedProfile();
+  } catch (error) {
+    console.error("Could not read the authenticated profile:", error);
+  }
+  if (!profile) {
+    redirect("/login");
+  }
+
+  redirect(
+    profile.role === "customer"
+      ? "/profile"
+      : profile.role === "super_admin"
+        ? "/master-admin"
+        : "/admin",
+  );
 }

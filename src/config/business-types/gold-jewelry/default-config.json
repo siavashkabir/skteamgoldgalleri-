@@ -1,0 +1,32 @@
+{
+  "id": "gold-jewelry",
+  "group": "retail",
+  "label": "طلا و جواهر",
+  "template_id": "luxury",
+  "hero_style": "jewel",
+  "recommended_modules": [
+    "ecommerce",
+    "gold_prices",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery",
+    "gold_prices",
+    "booking",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#d4af37",
+    "background": "#0a0a0a",
+    "text": "#ffffff",
+    "accent": "#e2c16d",
+    "card": "#151514"
+  },
+  "content": {
+    "hero_title": "طلا و جواهر",
+    "hero_subtitle": "زیباییِ ماندگار",
+    "description": "کالکشن منتخب طلا و جواهر با قیمت لحظه‌ای، اجرت شفاف و ضمانت اصالت.",
+    "cta_label": "دیدن محصولات"
+  }
+}

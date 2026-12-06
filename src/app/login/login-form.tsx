@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { buildSessionCookie } from "@/lib/session-policy";
 
-export default function LoginForm() {
+export default function LoginForm({ isTenant = false }: { isTenant?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [pending, setPending] = useState(false);
@@ -122,7 +122,7 @@ export default function LoginForm() {
         disabled={pending}
         type="submit"
       >
-        {pending ? "در حال ورود..." : "ورود به پنل"}
+        {pending ? "در حال ورود..." : isTenant ? "ورود به حساب" : "ورود به پنل"}
         {!pending ? (
           <svg
             aria-hidden="true"

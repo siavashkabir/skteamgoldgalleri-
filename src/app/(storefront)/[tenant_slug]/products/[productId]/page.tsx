@@ -1,14 +1,38 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { getStoreBySlug, getVisibleProduct } from "@/lib/storefront-data";
+import { storefrontMetadata } from "@/lib/storefront-seo";
 import AddToCartButton from "../../../product-actions";
+import ProductPrice from "../../../product-price";
 import ProductDescription from "../../../product-description";
 import ProductReviews, { type ProductReview } from "../../../product-reviews";
+import { tenantHref } from "@/lib/tenant-href";
 
+export async function generateMetadata({
+  params,
+  pathPrefix,
+}: {
+  params: Promise<{ tenant_slug: string; productId: string }>;
+  pathPrefix?: string;
+}): Promise<Metadata> {
+  const { tenant_slug: slug, productId } = await params;
+  const store = await getStoreBySlug(slug);
+  if (!store) {
+    return {};
+  }
+  const product = await getVisibleProduct(store.id, productId);
+  return storefrontMetadata(store, {
+    title: product?.name,
+    description: product?.description,
+    image: product?.imageUrl,
+    path: tenantHref(store, `${pathPrefix ?? ""}/products/${encodeURIComponent(productId)}`),
+  });
+}
 
 export default function ProductDetailsPage(
   props: PageProps<"/[tenant_slug]/products/[productId]">,
@@ -23,7 +47,6 @@ export default function ProductDetailsPage(
     </Suspense>
   );
 }
-
 async function ProductDetailsContent({
   params,
 }: {
@@ -69,8 +92,8 @@ async function ProductDetailsContent({
       : null;
   const purchase = customerId
     ? await db.execute({
-        sql: `SELECT 1 FROM orders o
-              JOIN order_items oi ON oi.order_id = o.id
+        sql: `SELECT 1 FROM tenant_orders o
+              JOIN tenant_order_items oi ON oi.order_id = o.id
               WHERE o.tenant_id = ? AND o.customer_id = ?
                 AND oi.tenant_id = ? AND oi.product_id = ?
               LIMIT 1`,
@@ -79,19 +102,19 @@ async function ProductDetailsContent({
     : null;
   const loginPath = customerId
     ? ""
-    : `/login?next=${encodeURIComponent(`/${store.slug}/products/${product.id}`)}`;
+    : "/login";
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-12">
-      <nav className="mb-7 flex items-center gap-2 text-xs text-[#858378]">
-        <Link className="transition hover:text-[var(--color-primary)]" href={`/${store.slug}`}>
+      <nav className="mb-7 flex items-center gap-2 text-xs text-[var(--color-muted)]">
+        <Link className="transition hover:text-[var(--color-primary)]" href={tenantHref(store, "/")}>
           فروشگاه
         </Link>
         <span aria-hidden="true">/</span>
-        <span className="truncate text-[#c5c1b6]">{product.name}</span>
+        <span className="truncate text-[var(--color-muted)]">{product.name}</span>
       </nav>
 
-      <article className="grid overflow-hidden rounded-[1.75rem] border border-white/[0.07] bg-[var(--color-surface)] md:grid-cols-2">
+      <article className="grid overflow-hidden rounded-[1.75rem] border border-[var(--color-border)]/[0.07] bg-[var(--color-surface)] md:grid-cols-2">
         <div className="relative min-h-[320px] bg-[radial-gradient(ellipse_at_50%_45%,color-mix(in_srgb,var(--color-primary)_14%,transparent),color-mix(in_srgb,var(--color-text)_1%,transparent)_65%)] sm:min-h-[460px]">
           {product.imageUrl ? (
             <Image
@@ -101,7 +124,6 @@ async function ProductDetailsContent({
               priority
               sizes="(max-width: 768px) 100vw, 50vw"
               src={product.imageUrl}
-              unoptimized
             />
           ) : (
             <div className="flex min-h-[320px] h-full items-center justify-center sm:min-h-[460px]">
@@ -118,8 +140,8 @@ async function ProductDetailsContent({
                   className="h-20 w-20 shrink-0 rounded-lg object-cover"
                   height={80}
                   key={image}
+                  loading="lazy"
                   src={image}
-                  unoptimized
                   width={80}
                 />
               ))}
@@ -135,46 +157,40 @@ async function ProductDetailsContent({
             {product.name}
           </h1>
           <div className="mt-5 flex flex-wrap gap-3">
-            <span className="rounded-full border border-white/[0.08] px-3.5 py-2 text-xs text-[#c5c1b6]">
+            <span className="rounded-full border border-[var(--color-border)]/[0.08] px-3.5 py-2 text-xs text-[var(--color-muted)]">
               وزن:{" "}
               {product.weight === null
                 ? "ثبت نشده"
                 : `${product.weight.toLocaleString("fa-IR")} گرم`}
             </span>
-            <span className="rounded-full border border-white/[0.08] px-3.5 py-2 text-xs text-[#c5c1b6]">
+            <span className="rounded-full border border-[var(--color-border)]/[0.08] px-3.5 py-2 text-xs text-[var(--color-muted)]">
               طلای منتخب
             </span>
           </div>
-          <p className="mt-7 text-2xl font-semibold text-[var(--color-primary)]">
-            {product.price !== null &&
-            Number.isFinite(product.price) &&
-            product.price > 0
-              ? formatPrice(product.price)
-              : "قیمت استعلام شود"}
-          </p>
+          <ProductPrice product={product} store={store} />
 
-          <div className="mt-8 border-t border-white/[0.07] pt-6">
+          <div className="mt-8 border-t border-[var(--color-border)]/[0.07] pt-6">
             <h2 className="mb-4 text-sm font-semibold text-[var(--color-text)]">
               توضیحات محصول
             </h2>
             {product.description ? (
               <ProductDescription description={product.description} />
             ) : (
-              <p className="text-sm leading-7 text-[#858378]">
+              <p className="text-sm leading-7 text-[var(--color-muted)]">
                 توضیحات بیشتری برای این محصول ثبت نشده است.
               </p>
             )}
           </div>
 
           {Object.entries(product.specifications).length ? (
-            <section className="mt-6 border-t border-white/[0.07] pt-6">
+            <section className="mt-6 border-t border-[var(--color-border)]/[0.07] pt-6">
               <h2 className="mb-3 text-sm font-semibold text-[var(--color-text)]">
                 مشخصات
               </h2>
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 {Object.entries(product.specifications).map(([key, value]) => (
-                  <div className="rounded-lg bg-white/[0.03] px-3 py-2" key={key}>
-                    <dt className="text-xs text-[#858378]">{key}</dt>
+                  <div className="rounded-lg bg-[var(--color-surface)]/[0.03] px-3 py-2" key={key}>
+                    <dt className="text-xs text-[var(--color-muted)]">{key}</dt>
                     <dd className="mt-1 text-[var(--color-text)]">{value}</dd>
                   </div>
                 ))}
@@ -185,7 +201,7 @@ async function ProductDetailsContent({
             <dl className="mt-5 grid gap-2 sm:grid-cols-2">
               {Object.entries(product.customFields).map(([key, value]) => (
                 <div className="rounded-lg bg-[var(--color-bg)]/50 p-3 text-sm" key={key}>
-                  <dt className="text-xs text-[#858378]">{key}</dt>
+                  <dt className="text-xs text-[var(--color-muted)]">{key}</dt>
                   <dd className="mt-1">{value}</dd>
                 </div>
               ))}
@@ -194,7 +210,7 @@ async function ProductDetailsContent({
 
           <div className="mt-auto pt-8">
             <AddToCartButton product={product} store={store} />
-            <p className="mt-3 text-center text-[11px] leading-5 text-[#77766e]">
+            <p className="mt-3 text-center text-[11px] leading-5 text-[var(--color-muted)]">
               ثبت سفارش به معنی پرداخت آنلاین نیست؛ هماهنگی نهایی پس از ثبت
               سفارش انجام می‌شود.
             </p>
@@ -211,8 +227,4 @@ async function ProductDetailsContent({
       />
     </div>
   );
-}
-
-function formatPrice(value: number): string {
-  return `${value.toLocaleString("fa-IR")} تومان`;
 }

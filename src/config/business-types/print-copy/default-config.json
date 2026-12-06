@@ -1,0 +1,29 @@
+{
+  "id": "print-copy",
+  "group": "local",
+  "label": "چاپ و پرینت",
+  "template_id": "classic",
+  "hero_style": "tech",
+  "recommended_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#2f6fb3",
+    "background": "#0f1722",
+    "text": "#e8eef7",
+    "accent": "#5ea0e0",
+    "card": "#182436"
+  },
+  "content": {
+    "hero_title": "چاپ و پرینت",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "چاپ دیجیتال، کپی و صحافی با کیفیت بالا و تحویل فوری.",
+    "cta_label": "دیدن محصولات"
+  }
+}

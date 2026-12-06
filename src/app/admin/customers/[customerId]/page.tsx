@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { getTerminology } from "@/config/terminology";
 import { getTenantAdminContext } from "@/lib/admin-context";
 import { db } from "@/lib/db";
 
@@ -16,7 +16,7 @@ export default async function CustomerOrderHistoryPage({
 }: {
   params: Promise<{ customerId: string }>;
 }) {
-  const [{ tenantId }, { customerId }] = await Promise.all([
+  const [{ tenantId, businessType }, { customerId }] = await Promise.all([
     getTenantAdminContext(),
     params,
   ]);
@@ -26,19 +26,27 @@ export default async function CustomerOrderHistoryPage({
     args: [customerId, tenantId],
   });
   const customer = customerResult.rows[0];
-  if (!customer) {
-    notFound();
-  }
+  const customerInfo = customer
+    ? {
+        fullName: String(customer.full_name || "مشتری"),
+        email: String(customer.email || "—"),
+        mobile: String(customer.mobile || "—"),
+      }
+    : {
+        fullName: "مشتری حذف‌شده",
+        email: "پروفایل این مشتری در دسترس نیست.",
+        mobile: "سفارش‌ها همچنان نگهداری شده‌اند.",
+      };
   const [ordersResult, itemsResult] = await Promise.all([
     db.execute({
-      sql: `SELECT id, status, total, created_at FROM orders
+      sql: `SELECT id, status, total, created_at FROM tenant_orders
             WHERE customer_id = ? AND tenant_id = ?
             ORDER BY created_at DESC`,
       args: [customerId, tenantId],
     }),
     db.execute({
       sql: `SELECT oi.order_id, oi.quantity, oi.unit_price, p.name
-            FROM order_items oi
+            FROM tenant_order_items oi
             LEFT JOIN products p
               ON p.id = oi.product_id AND p.tenant_id = oi.tenant_id
             WHERE oi.customer_id = ? AND oi.tenant_id = ?
@@ -52,7 +60,7 @@ export default async function CustomerOrderHistoryPage({
     itemsByOrder.set(orderId, [
       ...(itemsByOrder.get(orderId) ?? []),
       {
-        name: String(row.name ?? "محصول حذف‌شده"),
+        name: String(row.name ?? getTerminology(businessType)("deletedProduct")),
         quantity: Number(row.quantity),
         unitPrice: Number(row.unit_price),
       },
@@ -72,11 +80,11 @@ export default async function CustomerOrderHistoryPage({
         ← بازگشت به مشتریان
       </Link>
       <h1 className="mt-5 text-2xl font-semibold sm:text-3xl">
-        تاریخچه سفارش {String(customer.full_name || "مشتری")}
+        تاریخچه سفارش {customerInfo.fullName}
       </h1>
       <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#171716] p-5 text-sm text-[#aaa79b]">
-        <p dir="ltr">{String(customer.email || "—")}</p>
-        <p className="mt-2" dir="ltr">{String(customer.mobile || "—")}</p>
+        <p dir="ltr">{customerInfo.email}</p>
+        <p className="mt-2" dir="ltr">{customerInfo.mobile}</p>
       </div>
       {orders.length ? (
         <div className="mt-6 space-y-4">

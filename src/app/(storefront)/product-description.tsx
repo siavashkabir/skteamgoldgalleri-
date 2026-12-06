@@ -4,7 +4,7 @@ export default function ProductDescription({
   description: string;
 }) {
   return (
-    <div className="space-y-3 text-sm leading-7 text-[#aaa79b]">
+    <div className="space-y-3 text-sm leading-7 text-[var(--color-muted)]">
       {description.split(/\r?\n/).map((line, index) => {
         const trimmed = line.trim();
         if (!trimmed) {
@@ -41,7 +41,7 @@ function renderInline(text: string) {
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
         <code
-          className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[var(--color-primary)]"
+          className="rounded bg-[var(--color-surface)]/[0.06] px-1.5 py-0.5 text-[var(--color-primary)]"
           key={index}
         >
           {part.slice(1, -1)}

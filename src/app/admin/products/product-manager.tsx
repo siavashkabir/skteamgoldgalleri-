@@ -1,5 +1,5 @@
 import { requireTenantModule } from "@/lib/admin-context";
-import { resolveBusinessKind } from "@/lib/tenant-features";
+import { getBusinessFeatures, resolveBusinessKind } from "@/lib/tenant-features";
 import type { AdminCategory } from "../categories/category-manager";
 import ProductManagerClient, {
   type AdminProduct,
@@ -21,7 +21,9 @@ export default async function ProductManager({
   );
   return (
     <ProductManagerClient
+      aiEnabled={context.role === "super_admin" || context.enabledModules.includes("ai")}
       businessKind={businessKind}
+      businessFeatures={getBusinessFeatures(context.businessType, context.enabledModules)}
       categories={categories}
       products={products}
     />

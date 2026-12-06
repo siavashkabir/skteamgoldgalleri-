@@ -1,0 +1,29 @@
+{
+  "id": "driving-school",
+  "group": "education",
+  "label": "آموزشگاه رانندگی",
+  "template_id": "classic",
+  "hero_style": "auto",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#d6452a",
+    "background": "#121212",
+    "text": "#f2f2f2",
+    "accent": "#ff8a5c",
+    "card": "#1c1c1c"
+  },
+  "content": {
+    "hero_title": "آموزشگاه رانندگی",
+    "hero_subtitle": "یادگیری اصولی با مدرسان مجرب و کلاس‌های متناسب با سطح شما",
+    "description": "آموزش اصولی رانندگی و آمادگی آزمون آیین‌نامه و شهر با مربیان باتجربه.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

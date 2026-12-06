@@ -1,0 +1,27 @@
+{
+  "id": "toys",
+  "group": "retail",
+  "label": "اسباب‌بازی",
+  "template_id": "minimal",
+  "hero_style": "learn",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#7a3b9e",
+    "background": "#faf5ff",
+    "text": "#2b1740",
+    "accent": "#c58ae0",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "اسباب‌بازی",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "اسباب‌بازی‌های ایمن و آموزشی متناسب با سن و علاقه کودکان.",
+    "cta_label": "دیدن محصولات"
+  }
+}

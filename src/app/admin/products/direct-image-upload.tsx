@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { uploadImageDirect } from "@/lib/upload-client";
+import { useTerminology } from "@/config/terminology-context";
 
 /**
  * کامپوننت آپلود مستقیم تصویر به Supabase
@@ -13,7 +14,7 @@ export function DirectImageUpload({
   setUploadedImages,
   maxImages = 5,
   bucket = "products",
-  label = "تصاویر محصول",
+  label,
 }: {
   uploadedImages: string[];
   setUploadedImages: (urls: string[]) => void;
@@ -21,9 +22,10 @@ export function DirectImageUpload({
   bucket?: string;
   label?: string;
 }) {
+  const t = useTerminology();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [progress, setProgress] = useState({ done: 0, total: 0, percent: 0 });
 
   async function handleFileSelect(
     event: React.ChangeEvent<HTMLInputElement>,
@@ -42,11 +44,13 @@ export function DirectImageUpload({
     const filesToUpload = Array.from(files).slice(0, remaining);
 
     setUploading(true);
-    setProgress({ done: 0, total: filesToUpload.length });
+    setProgress({ done: 0, total: filesToUpload.length, percent: 0 });
 
     const newUrls: string[] = [];
     for (let i = 0; i < filesToUpload.length; i++) {
-      const result = await uploadImageDirect(filesToUpload[i], bucket);
+      const result = await uploadImageDirect(filesToUpload[i], bucket, (percent) =>
+        setProgress((current) => ({ ...current, percent })),
+      );
       if (result.error) {
         setError(result.error);
         break;
@@ -54,14 +58,14 @@ export function DirectImageUpload({
       if (result.url) {
         newUrls.push(result.url);
       }
-      setProgress({ done: i + 1, total: filesToUpload.length });
+      setProgress({ done: i + 1, total: filesToUpload.length, percent: 100 });
     }
 
     if (newUrls.length) {
       setUploadedImages([...uploadedImages, ...newUrls]);
     }
     setUploading(false);
-    setProgress({ done: 0, total: 0 });
+    setProgress({ done: 0, total: 0, percent: 0 });
     event.target.value = "";
   }
 
@@ -71,7 +75,7 @@ export function DirectImageUpload({
 
   return (
     <div className="space-y-2">
-      <label className="block text-sm text-[#c5c1b6]">{label}</label>
+      <label className="block text-sm text-[#c5c1b6]">{label ?? t("productImages")}</label>
       <input
         accept="image/jpeg,image/png,image/webp,image/avif"
         className="mt-2 h-auto w-full rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2 text-sm text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60"
@@ -81,9 +85,12 @@ export function DirectImageUpload({
         type="file"
       />
       {uploading && (
-        <p className="text-xs text-[#d6ad56]">
-          در حال آپلود... ({progress.done}/{progress.total})
-        </p>
+        <div>
+          <p className="text-xs text-[#d6ad56]">در حال آپلود... {progress.percent}% ({progress.done}/{progress.total})</p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-[var(--admin-primary,#d6ad56)] transition-all" style={{ width: `${progress.percent}%` }} />
+          </div>
+        </div>
       )}
       {error && <p className="text-xs text-red-300">{error}</p>}
       {uploadedImages.length > 0 && (

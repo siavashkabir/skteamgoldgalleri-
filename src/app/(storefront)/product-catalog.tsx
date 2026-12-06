@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useTerminology } from "@/config/terminology-context";
 import Link from "next/link";
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -14,7 +15,9 @@ import {
   genderFilterForName,
 } from "@/lib/category-filters";
 import { useCart } from "./storefront-provider";
+import { useLiveProductPrice } from "./use-live-product-price";
 import WishlistButton from "./wishlist-button";
+import { tenantHref } from "@/lib/tenant-href";
 
 export default function ProductCatalog({
   categories,
@@ -29,10 +32,12 @@ export default function ProductCatalog({
   wishlistedProductIds?: string[];
   isCustomer?: boolean;
 }) {
+  const t = useTerminology();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
   const selectedFilter = searchParams.get("category");
+  const searchTerm = searchParams.get("q")?.trim().toLocaleLowerCase("fa-IR") ?? "";
   const safeCategories = useMemo(
     () =>
       Array.isArray(categories)
@@ -72,7 +77,14 @@ export default function ProductCatalog({
     return [...options.values()];
   }, [safeCategories, safeProducts]);
   const visibleProducts = useMemo(() => {
-    if (!selectedFilter) return safeProducts;
+    const searchFiltered = searchTerm
+      ? safeProducts.filter((product) =>
+          [product.name, product.description, product.categoryName]
+            .filter((value): value is string => Boolean(value))
+            .some((value) => value.toLocaleLowerCase("fa-IR").includes(searchTerm)),
+        )
+      : safeProducts;
+    if (!selectedFilter) return searchFiltered;
     if (selectedFilter === "men" || selectedFilter === "women") {
       const included = new Set(
         categoryOptions
@@ -83,7 +95,7 @@ export default function ProductCatalog({
       const categoryById = new Map(
         categoryOptions.map((category) => [category.id, category]),
       );
-      return safeProducts.filter((product) => {
+      return searchFiltered.filter((product) => {
         const categoryName =
           product.categoryName ??
           (product.categoryId ? categoryById.get(product.categoryId)?.name : null);
@@ -111,14 +123,16 @@ export default function ProductCatalog({
         .filter((category) => included.has(category.id))
         .map((category) => normalizeCategoryName(category.name)),
     );
-    return safeProducts.filter(
-      (product) =>
-        (typeof product.categoryId === "string" &&
-          included.has(product.categoryId)) ||
-        (typeof product.categoryName === "string" &&
-          includedNames.has(normalizeCategoryName(product.categoryName))),
-    );
-  }, [categoryOptions, safeProducts, selectedFilter]);
+    return searchFiltered.filter((product) => {
+      if (typeof product.categoryId === "string") {
+        return included.has(product.categoryId);
+      }
+      return (
+        typeof product.categoryName === "string" &&
+        includedNames.has(normalizeCategoryName(product.categoryName))
+      );
+    });
+  }, [categoryOptions, safeProducts, searchTerm, selectedFilter]);
 
   function selectCategory(category: StorefrontCategory | null) {
     const filter = category ? categoryFilterValue(category) : null;
@@ -132,7 +146,7 @@ export default function ProductCatalog({
   return (
     <>
       <div
-        aria-label="دسته‌بندی محصولات"
+        aria-label={`دسته‌بندی ${t("products")}`}
         className="mb-7 flex gap-2 overflow-x-auto pb-2"
         role="group"
       >
@@ -142,7 +156,7 @@ export default function ProductCatalog({
           onClick={() => selectCategory(null)}
           type="button"
         >
-          همه محصولات
+          {t("allProducts")}
         </button>
         {categoryOptions.map((category) => {
           const filter = categoryFilterValue(category);
@@ -177,12 +191,12 @@ export default function ProductCatalog({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] px-5 py-12 text-center text-sm text-[#929085]">
+        <div className="rounded-2xl border border-[var(--color-border)]/[0.07] bg-[var(--color-surface)] px-5 py-12 text-center text-sm text-[var(--color-muted)]">
           {safeProducts.length === 0
-            ? "هنوز محصولی در فروشگاه ثبت نشده است."
+            ? t("emptyProducts")
             : selectedFilter
-              ? "در این دسته‌بندی محصولی ثبت نشده است."
-              : "در این دسته‌بندی محصولی ثبت نشده است."}
+              ? t("emptyCategory")
+              : t("emptyCategory")}
         </div>
       )}
     </>
@@ -221,24 +235,26 @@ function ProductCard({
   isWishlisted: boolean;
 }) {
   const { addItem } = useCart();
+  const t = useTerminology();
+  const live = useLiveProductPrice(product, store);
+  const payableProduct =
+    live.price === null ? product : { ...product, price: live.price };
   const priceAvailable =
-    product.price !== null &&
-    Number.isFinite(product.price) &&
-    product.price > 0;
+    live.price !== null &&
+    Number.isFinite(live.price) &&
+    live.price > 0;
 
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[var(--color-surface)] transition duration-300 hover:-translate-y-1 hover:border-[var(--color-primary)]/25 hover:shadow-[0_18px_48px_rgba(0,0,0,0.28)]">
+    <article className="glass-card group relative overflow-hidden rounded-2xl transition duration-500 hover:-translate-y-2 hover:[transform:perspective(900px)_rotateX(1deg)_rotateY(-2deg)] hover:border-[var(--color-primary)]/35">
       <WishlistButton
         isSaved={isWishlisted}
-        loginPath={
-          isCustomer ? "" : `/login?next=${encodeURIComponent(`/${store.slug}`)}`
-        }
+        loginPath={isCustomer ? "" : "/login"}
         productId={product.id}
       />
       <Link
         aria-label={`مشاهده ${product.name}`}
         className="block"
-        href={`/${store.slug}/products/${product.id}`}
+        href={tenantHref(store, `/products/${product.id}`)}
       >
         <div className="relative aspect-[4/4.5] overflow-hidden bg-[radial-gradient(ellipse_at_50%_45%,color-mix(in_srgb,var(--color-primary)_12%,transparent),color-mix(in_srgb,var(--color-text)_1.5%,transparent)_65%)]">
           {product.imageUrl ? (
@@ -246,9 +262,9 @@ function ProductCard({
               alt={product.name}
               className="object-cover transition duration-500 group-hover:scale-105"
               fill
+              loading="lazy"
               sizes="(max-width: 640px) 48vw, (max-width: 1024px) 30vw, 23vw"
               src={product.imageUrl}
-              unoptimized
             />
           ) : (
             <div className="flex h-full items-center justify-center">
@@ -258,7 +274,7 @@ function ProductCard({
             </div>
           )}
           {product.categoryName ? (
-            <span className="absolute right-3 top-3 rounded-full border border-white/[0.08] bg-[var(--color-bg)]/80 px-2.5 py-1 text-[10px] text-[#d6c9a8] backdrop-blur">
+            <span className="absolute right-3 top-3 rounded-full border border-[var(--color-border)]/[0.08] bg-[var(--color-bg)]/80 px-2.5 py-1 text-[10px] text-[var(--color-muted)] backdrop-blur">
               {product.categoryName}
             </span>
           ) : null}
@@ -267,9 +283,9 @@ function ProductCard({
           <h3 className="line-clamp-1 min-h-6 text-sm font-medium text-[var(--color-text)] transition group-hover:text-[var(--color-primary)]">
             {product.name}
           </h3>
-          <p className="mt-1.5 text-[11px] text-[#858378]">
+          <p className="mt-1.5 text-[11px] text-[var(--color-text)]/55">
             {product.weight === null
-              ? "وزن ثبت نشده"
+              ? t("productSpecs")
               : `${product.weight.toLocaleString("fa-IR")} گرم`}
           </p>
           <p aria-label={product.ratingCount ? `امتیاز ${product.ratingAverage?.toFixed(1)} از ۵` : "بدون امتیاز"} className="mt-1.5 text-[11px] text-[var(--color-primary)]">
@@ -278,9 +294,11 @@ function ProductCard({
               : "هنوز امتیازی ثبت نشده"}
           </p>
           <p className="mt-3 min-h-5 text-sm font-semibold text-[var(--color-primary)]">
-            {product.price !== null && priceAvailable
-              ? formatPrice(product.price)
-              : "قیمت استعلام شود"}
+            {live.price !== null && priceAvailable
+              ? formatPrice(live.price)
+              : live.isWaitingForPrice
+                ? "در انتظار نرخ معتبر بازار"
+              : t("priceOnRequest")}
           </p>
         </div>
       </Link>
@@ -288,10 +306,10 @@ function ProductCard({
         <button
           className="w-full rounded-xl border border-[var(--color-primary)]/25 py-2.5 text-xs font-medium text-[var(--color-primary)] transition hover:bg-[var(--color-primary)] hover:text-[var(--color-bg)] disabled:cursor-not-allowed disabled:opacity-40"
           disabled={!priceAvailable}
-          onClick={() => addItem(product, store.id, store.slug)}
+          onClick={() => addItem(payableProduct, store.id, store.slug)}
           type="button"
         >
-          افزودن به سبد
+          {t("addToCart")}
         </button>
       </div>
     </article>
@@ -302,7 +320,7 @@ function categoryClass(active: boolean) {
   return `shrink-0 rounded-full border px-4 py-2 text-xs transition ${
     active
       ? "border-[var(--color-primary)] bg-[var(--color-primary)] font-semibold text-[var(--color-bg)]"
-      : "border-white/[0.09] bg-[var(--color-surface)] text-[#aaa79b] hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"
+      : "border-[var(--color-border)]/[0.09] bg-[var(--color-surface)] text-[var(--color-muted)] hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)]"
   }`;
 }
 

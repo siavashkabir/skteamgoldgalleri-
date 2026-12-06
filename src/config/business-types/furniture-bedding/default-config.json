@@ -1,0 +1,27 @@
+{
+  "id": "furniture-bedding",
+  "group": "retail",
+  "label": "مبلمان و سرویس خواب",
+  "template_id": "minimal",
+  "hero_style": "craft",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#8a5a2b",
+    "background": "#f7efe3",
+    "text": "#3b2a17",
+    "accent": "#c28e4f",
+    "card": "#fffaf1"
+  },
+  "content": {
+    "hero_title": "مبلمان و سرویس خواب",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "مبلمان و سرویس خواب راحت و شیک، با امکان سفارش در رنگ و ابعاد دلخواه.",
+    "cta_label": "دیدن محصولات"
+  }
+}

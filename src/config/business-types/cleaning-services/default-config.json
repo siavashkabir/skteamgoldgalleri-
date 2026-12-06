@@ -1,0 +1,29 @@
+{
+  "id": "cleaning-services",
+  "group": "building",
+  "label": "خدمات نظافتی",
+  "template_id": "corporate",
+  "hero_style": "building",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "corporate"
+  ],
+  "theme": {
+    "primary": "#1f6f5c",
+    "background": "#f3f6f4",
+    "text": "#16302a",
+    "accent": "#5aa88f",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "خدمات نظافتی",
+    "hero_subtitle": "همراهی مطمئن از مشاوره تا تحویل، با نمونه‌کارهای واقعی",
+    "description": "نظافت منزل، اداره و پس از بازسازی با تیم آموزش‌دیده و مواد ایمن.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}

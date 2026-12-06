@@ -1,0 +1,28 @@
+{
+  "id": "decoration",
+  "group": "art",
+  "label": "دکوراسیون",
+  "template_id": "classic",
+  "hero_style": "building",
+  "recommended_modules": [
+    "gallery",
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#1f6f5c",
+    "background": "#f3f6f4",
+    "text": "#16302a",
+    "accent": "#5aa88f",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "دکوراسیون",
+    "hero_subtitle": "آثاری ساخته‌شده با دقت و سلیقه، متناسب با فضای شما",
+    "description": "طراحی و اجرای دکوراسیون داخلی متناسب با سلیقه و بودجه شما.",
+    "cta_label": "دیدن محصولات"
+  }
+}

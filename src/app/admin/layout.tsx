@@ -1,24 +1,34 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { getTenantAdminContext } from "@/lib/admin-context";
 import { readImpersonatedTenantId } from "@/lib/admin-impersonation";
 import { signOut } from "@/app/master-admin/actions";
 import { stopImpersonatingTenant } from "@/app/master-admin/actions";
 import OnboardingForm from "./onboarding-form";
 import type { TenantModule } from "@/lib/tenant-modules";
+import { TerminologyProvider } from "@/config/terminology-context";
+import { getAdminMenuPreset } from "@/lib/tenant-features";
+import { canUseTenantModule } from "@/lib/tenant-modules";
 
 export const dynamic = "force-dynamic";
 
-const navigation = [
+const getNavigation = (businessType: string) => [
   { href: "/admin", label: "داشبورد", icon: "⌂" },
-  { href: "/admin/categories", label: "مدیریت دسته‌بندی‌ها", icon: "◇", module: "ecommerce" },
-  { href: "/admin/products", label: "مدیریت محصولات", icon: "◈", module: "ecommerce" },
-  { href: "/admin/orders", label: "سفارش‌ها", icon: "▤", module: "ecommerce" },
-  { href: "/admin/bookings", label: "درخواست‌های رزرو", icon: "◷", module: "booking" },
-  { href: "/admin/customers", label: "مشتریان", icon: "♙", module: "ecommerce" },
+  { href: "/admin/categories", label: getAdminMenuPreset(businessType).categories, icon: "◇", module: "ecommerce" },
+  { href: "/admin/products", label: getAdminMenuPreset(businessType).products, icon: "◈", module: "ecommerce" },
+  { href: "/admin/orders", label: getAdminMenuPreset(businessType).orders, icon: "▤", module: "ecommerce" },
+  { href: "/admin/bookings", label: getAdminMenuPreset(businessType).bookings, icon: "◷", module: "booking" },
+  { href: "/admin/articles", label: "مقالات و مطالب آموزشی", icon: "▧", module: "articles" },
+  { href: "/admin/reels", label: "ریلز و ویدیوها", icon: "▶", module: "reels" },
+  { href: "/admin/customers", label: getAdminMenuPreset(businessType).customers, icon: "♙", module: "ecommerce" },
+  { href: "/admin/messages", label: "پیام‌های مشتریان", icon: "◌", module: "ai" },
   { href: "/admin/custom-orders", label: "سفارش اختصاصی", icon: "✧", module: "gallery" },
   { href: "/admin/settings", label: "تنظیمات فروشگاه", icon: "⚙" },
+  { href: "/admin/coupons", label: "کدهای تخفیف", icon: "٪", module: "coupons" },
+  { href: "/admin/analytics", label: "آمار و فروش", icon: "▥", module: "analytics" },
+  { href: "/admin/staff", label: "مدیریت کارمندان", icon: "♟", module: "staff" },
   { href: "/admin/guide", label: "راهنمای فروشگاه", icon: "ⓘ" },
 ] satisfies Array<{ href: string; label: string; icon: string; module?: TenantModule }>;
 
@@ -40,7 +50,7 @@ export default function TenantAdminLayout({
 
 async function TenantAdminShell({ children }: { children: React.ReactNode }) {
   const context = await getTenantAdminContext({ allowIncompleteProfile: true });
-  const { email, tenantName, enabledModules } = context;
+  const { email, tenantName, enabledModules, themeSettings } = context;
   if (
     context.role === "tenant_admin" &&
     (!context.kycData.full_name ||
@@ -57,11 +67,22 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
       />
     );
   }
+  const navigation = getNavigation(context.businessType);
   const isImpersonating = (await readImpersonatedTenantId()) !== null;
 
   return (
-    <div className="min-h-screen bg-[#10100f] text-[#f5f2e9] lg:flex">
-      <aside className="border-b border-white/[0.07] bg-[#151514] p-4 lg:flex lg:min-h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-l lg:p-6">
+    <TerminologyProvider businessType={context.businessType}>
+    <div
+      className="admin-theme min-h-screen bg-[var(--admin-bg)] text-[var(--admin-text)] lg:flex"
+      style={{
+        "--admin-primary": themeSettings.primary,
+        "--admin-bg": themeSettings.background,
+        "--admin-text": themeSettings.text,
+        "--admin-accent": themeSettings.accent,
+        "--admin-card": themeSettings.card,
+      } as CSSProperties}
+    >
+      <aside className="border-b border-[var(--admin-primary)]/10 bg-[var(--admin-card)] p-4 lg:flex lg:min-h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-l lg:p-6">
         <Link className="mb-6 flex items-center gap-3 lg:mb-10" href="/admin">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#e2c16d]/30 bg-[#d6ad56]/10 text-xl font-semibold text-[#e2c16d]">
             ت
@@ -77,9 +98,7 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="منوی مدیریت فروشگاه" className="flex gap-2 overflow-x-auto lg:block lg:space-y-1">
           {navigation.filter((item) =>
             !item.module ||
-            context.role === "super_admin" ||
-            enabledModules.includes(item.module) ||
-            (item.href === "/admin/bookings" && enabledModules.includes("tourism")) ||
+            canUseTenantModule("tenant_admin", enabledModules, item.module) ||
             (item.href === "/admin/customers" &&
               (enabledModules.includes("booking") || enabledModules.includes("tourism"))),
           ).map((item) => (
@@ -138,5 +157,6 @@ async function TenantAdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
     </div>
+    </TerminologyProvider>
   );
 }

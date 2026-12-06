@@ -1,0 +1,29 @@
+{
+  "id": "restaurant",
+  "group": "local",
+  "label": "رستوران",
+  "template_id": "classic",
+  "hero_style": "food",
+  "recommended_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#c2491d",
+    "background": "#fff6ec",
+    "text": "#3a1d10",
+    "accent": "#e8a04a",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "رستوران",
+    "hero_subtitle": "خدمات نزدیک شما، با کیفیتی که تکرارش می‌کنید",
+    "description": "منوی متنوع با مواد اولیه تازه؛ سفارش آنلاین و رزرو میز.",
+    "cta_label": "دیدن محصولات"
+  }
+}

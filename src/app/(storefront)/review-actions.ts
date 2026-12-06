@@ -21,7 +21,7 @@ export async function submitProductReview(
   const tenantRow = tenant.rows[0];
   if (
     !tenantRow ||
-    !parseTenantModules(tenantRow.enabled_modules).includes("ecommerce") ||
+    !parseTenantModules(tenantRow.enabled_modules).includes("reviews") ||
     tenantRow.template_id === "corporate"
   ) {
     return { error: "ثبت دیدگاه برای این فروشگاه فعال نیست." };
@@ -42,8 +42,8 @@ export async function submitProductReview(
 
   const purchase = await db.execute({
     sql: `SELECT 1
-          FROM orders o
-          JOIN order_items oi ON oi.order_id = o.id
+          FROM tenant_orders o
+          JOIN tenant_order_items oi ON oi.order_id = o.id
           WHERE o.tenant_id = ? AND o.customer_id = ?
             AND oi.tenant_id = ? AND oi.product_id = ?
           LIMIT 1`,

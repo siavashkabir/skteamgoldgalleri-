@@ -1,0 +1,27 @@
+{
+  "id": "disposables",
+  "group": "retail",
+  "label": "ظروف یکبار مصرف",
+  "template_id": "minimal",
+  "hero_style": "retail",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#20242a",
+    "background": "#ffffff",
+    "text": "#17191c",
+    "accent": "#5b626a",
+    "card": "#f7f7f5"
+  },
+  "content": {
+    "hero_title": "ظروف یکبار مصرف",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "عرضه عمده و خرده ظروف یکبار مصرف برای رستوران‌ها، کافه‌ها و مراسم.",
+    "cta_label": "دیدن محصولات"
+  }
+}

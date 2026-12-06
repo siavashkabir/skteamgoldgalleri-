@@ -4,9 +4,15 @@ import Image from "next/image";
 import { useActionState, useState } from "react";
 import type { AdminActionState } from "../action-state";
 import type { AdminCategory } from "../categories/category-manager";
-import { AUTO_PART_SPEC_KEYS, type BusinessKind } from "@/lib/tenant-features";
+import {
+  AUTO_PART_SPEC_KEYS,
+  type BusinessFeatures,
+  type BusinessKind,
+} from "@/lib/tenant-features";
+import { useTerminology } from "@/config/terminology-context";
 import { deleteProduct, saveProduct } from "./actions";
 import { DirectImageUpload } from "./direct-image-upload";
+import AiGenerateButton from "../ai-generate-button";
 
 export type AdminProduct = {
   id: string;
@@ -22,45 +28,56 @@ export type AdminProduct = {
   specifications: Record<string, string>;
   customFields: Record<string, string>;
   images: string[];
+  inventory: number;
 };
 
-const namePlaceholders: Record<BusinessKind, string> = {
+const namePlaceholders: Partial<Record<BusinessKind, string>> = {
   gold: "مثلاً انگشتر طلای ظریف",
   auto_parts: "مثلاً لنت ترمز جلو",
-  general: "نام محصول",
 };
 
-const descriptionPlaceholders: Record<BusinessKind, string> = {
+const descriptionPlaceholders: Partial<Record<BusinessKind, string>> = {
   gold: "## مشخصات محصول\n- عیار: ۱۸\n- مناسب برای استفاده روزمره",
   auto_parts: "## مشخصات محصول\n- جنس و ابعاد\n- شرایط گارانتی",
-  general: "## مشخصات محصول\n- ویژگی اول\n- ویژگی دوم",
 };
 
 export default function ProductManagerClient({
+  aiEnabled,
   businessKind,
+  businessFeatures,
   categories,
   products,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   products: AdminProduct[];
 }) {
+  const t = useTerminology();
   return (
     <div className="mt-7 space-y-8">
-      <ProductForm businessKind={businessKind} categories={categories} />
+      <ProductForm
+        aiEnabled={aiEnabled}
+        businessKind={businessKind}
+        businessFeatures={businessFeatures}
+        categories={categories}
+      />
 
       <section>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">فهرست محصولات</h2>
+          <h2 className="text-lg font-semibold">فهرست {t("products")}</h2>
           <span className="text-xs text-[#858378]">
-            {products.length.toLocaleString("fa-IR")} محصول
+            {products.length.toLocaleString("fa-IR")} {t("productCount")}
           </span>
         </div>
         {products.length ? (
           <div className="grid gap-4 xl:grid-cols-2">
             {products.map((product) => (
               <ProductCard
+                aiEnabled={aiEnabled}
                 businessKind={businessKind}
+                businessFeatures={businessFeatures}
                 categories={categories}
                 key={product.id}
                 product={product}
@@ -69,7 +86,7 @@ export default function ProductManagerClient({
           </div>
         ) : (
           <div className="rounded-2xl border border-white/[0.08] bg-[#171716] px-5 py-12 text-center text-sm text-[#858378]">
-            هنوز محصولی ثبت نشده است.
+            {t("emptyProducts")}
           </div>
         )}
       </section>
@@ -78,16 +95,21 @@ export default function ProductManagerClient({
 }
 
 function ProductForm({
+  aiEnabled,
   businessKind,
+  businessFeatures,
   categories,
   product,
   onCancel,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   product?: AdminProduct;
   onCancel?: () => void;
 }) {
+  const t = useTerminology();
   const [state, action, pending] = useActionState(saveProduct, {});
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const isGold = businessKind === "gold";
@@ -110,18 +132,18 @@ function ProductForm({
       className="rounded-2xl border border-white/[0.08] bg-[#171716] p-5 sm:p-6"
     >
       <h2 className="mb-5 text-base font-semibold">
-        {product ? "ویرایش محصول" : "افزودن محصول"}
+        {product ? t("editProduct") : t("addProduct")}
       </h2>
       {product ? <input name="id" type="hidden" value={product.id} /> : null}
       <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
         <label className="block text-sm text-[#c5c1b6] sm:col-span-2">
-          نام محصول
+          {t("productName")}
           <input
             className={inputClass}
             defaultValue={product?.name}
             maxLength={160}
             name="name"
-            placeholder={namePlaceholders[businessKind]}
+            placeholder={namePlaceholders[businessKind] ?? t("productName")}
             required
           />
         </label>
@@ -181,7 +203,7 @@ function ProductForm({
         </fieldset>
 
         <label className="block text-sm text-[#c5c1b6]">
-          قیمت (تومان)
+          {t("price")} (تومان)
           <input
             className={inputClass}
             defaultValue={product?.price}
@@ -193,7 +215,7 @@ function ProductForm({
           />
         </label>
 
-        {isGold ? (
+        {businessFeatures.weight ? (
           <label className="block text-sm text-[#c5c1b6]">
             وزن (گرم)
             <input
@@ -206,6 +228,29 @@ function ProductForm({
               type="number"
             />
           </label>
+        ) : null}
+
+        {businessFeatures.inventory ? (
+          <label className="block text-sm text-[#c5c1b6]">
+            موجودی انبار
+            <input
+              className={inputClass}
+              defaultValue={product?.inventory ?? 0}
+              min="0"
+              name="inventory"
+              step="1"
+              type="number"
+            />
+          </label>
+        ) : null}
+
+        {businessFeatures.dimensions ? (
+          <>
+            <label className="block text-sm text-[#c5c1b6]">
+              ابعاد (سانتی‌متر)
+              <input className={inputClass} name="dimensions" placeholder="طول × عرض × ارتفاع" />
+            </label>
+          </>
         ) : null}
 
         {isGold || isAutoParts ? (
@@ -282,7 +327,7 @@ function ProductForm({
           />
         </label>
         <label className="block text-sm text-[#c5c1b6]">
-          تصاویر محصول (حداکثر ۵ تصویر، مجموعاً ۵ مگابایت)
+          {t("productImages")} (حداکثر ۵ تصویر، مجموعاً ۵ مگابایت)
           <DirectImageUpload
             uploadedImages={uploadedImages}
             setUploadedImages={setUploadedImages}
@@ -309,18 +354,29 @@ function ProductForm({
         ) : null}
 
         <label className="block text-sm text-[#c5c1b6] sm:col-span-2">
-          توضیحات محصول (Markdown)
+          {t("productDescription")} (Markdown)
           <textarea
             className={`${inputClass} min-h-32 resize-y py-3 leading-7`}
             defaultValue={product?.description}
             maxLength={20000}
             name="description"
-            placeholder={descriptionPlaceholders[businessKind]}
+            placeholder={
+              descriptionPlaceholders[businessKind] ??
+              `## ${t("productSpecs")}\n- ویژگی اول\n- ویژگی دوم`
+            }
             rows={5}
           />
           <span className="mt-1 block text-xs text-[#77766e]">
             متن Markdown، از جمله عنوان‌ها و فهرست‌ها، ذخیره می‌شود.
           </span>
+          {aiEnabled ? (
+            <AiGenerateButton
+              instruction="توضیح محصول فارسی، جذاب و دقیق برای فروشگاه بنویس. خروجی Markdown کوتاه و قابل فروش باشد؛ ویژگی ناموجود اختراع نکن."
+              kind="product"
+              sourceNames={["name", "price", "weight"]}
+              targetName="description"
+            />
+          ) : null}
         </label>
 
         <label className="flex items-center gap-2 text-sm text-[#c5c1b6] sm:col-span-2">
@@ -329,13 +385,13 @@ function ProductForm({
             name="is_visible"
             type="checkbox"
           />
-          نمایش محصول در فروشگاه
+          {t("showProduct")}
         </label>
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <button className={buttonClass} disabled={pending} type="submit">
-          {pending ? "در حال ذخیره..." : product ? "ذخیره تغییرات" : "افزودن محصول"}
+          {pending ? "در حال ذخیره..." : product ? "ذخیره تغییرات" : t("addProduct")}
         </button>
         {onCancel ? (
           <button
@@ -353,11 +409,15 @@ function ProductForm({
 }
 
 function ProductCard({
+  aiEnabled,
   businessKind,
+  businessFeatures,
   categories,
   product,
 }: {
+  aiEnabled: boolean;
   businessKind: BusinessKind;
+  businessFeatures: BusinessFeatures;
   categories: AdminCategory[];
   product: AdminProduct;
 }) {
@@ -369,7 +429,9 @@ function ProductCard({
       {editing ? (
         <div className="p-4 sm:p-5">
           <ProductForm
+            aiEnabled={aiEnabled}
             businessKind={businessKind}
+            businessFeatures={businessFeatures}
             categories={categories}
             onCancel={() => setEditing(false)}
             product={product}
@@ -415,11 +477,16 @@ function ProductCard({
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#aaa79b]">
               <span>{product.price.toLocaleString("fa-IR")} تومان</span>
-              {businessKind === "gold" ? (
+              {businessFeatures.weight ? (
                 <>
                   <span>{product.weight.toLocaleString("fa-IR")} گرم</span>
-                  <span>کارمزد {product.laborPercentage.toLocaleString("fa-IR")}٪</span>
                 </>
+              ) : null}
+              {businessFeatures.laborPercentage ? (
+                <span>کارمزد {product.laborPercentage.toLocaleString("fa-IR")}٪</span>
+              ) : null}
+              {businessFeatures.inventory ? (
+                <span>موجودی: {product.inventory.toLocaleString("fa-IR")}</span>
               ) : null}
             </div>
             {Object.keys(product.specifications).length ? (

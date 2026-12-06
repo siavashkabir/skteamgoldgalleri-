@@ -1,9 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { getOptionalCustomerContext } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
+import { getMarketPrices, getPurchasePrice } from "@/lib/market-prices";
+import { getZarinpalBaseUrl } from "@/lib/zarinpal";
 
 type CheckoutState = {
   error?: string;
@@ -13,14 +16,6 @@ type CheckoutState = {
 type SubmittedItem = {
   productId: string;
   quantity: number;
-};
-
-type Column = {
-  name: string;
-  type: string;
-  notnull: number;
-  dflt_value: unknown;
-  pk: number;
 };
 
 export async function continueToCheckout(): Promise<never> {
@@ -33,10 +28,9 @@ export async function continueToCheckout(): Promise<never> {
   const row = tenant.rows[0];
   if (
     !row ||
-    !parseTenantModules(row.enabled_modules).includes("ecommerce") ||
-    row.template_id === "corporate"
+    !parseTenantModules(row.enabled_modules).includes("ecommerce")
   ) {
-    redirect(`/${customer.tenantId}`);
+    redirect("/");
   }
   redirect("/checkout");
 }
@@ -84,7 +78,8 @@ export async function createMockOrder(
   const nameColumn = productColumns.has("name") ? "name" : "title";
   const placeholders = productIds.map(() => "?").join(", ");
   const productsResult = await db.execute({
-    sql: `SELECT id, tenant_id, ${nameColumn} AS product_name, price, weight
+    sql: `SELECT id, tenant_id, ${nameColumn} AS product_name, price, weight,
+                 ${productColumns.has("labor_percentage") ? "labor_percentage" : "NULL"} AS labor_percentage
           FROM products
           WHERE id IN (${placeholders}) AND is_visible = 1`,
     args: productIds,
@@ -97,6 +92,8 @@ export async function createMockOrder(
         name: String(row.product_name ?? ""),
         price: Number(row.price),
         weight: row.weight === null ? 0 : Number(row.weight),
+        laborPercentage:
+          row.labor_percentage === null ? 0 : Number(row.labor_percentage),
       },
     ]),
   );
@@ -123,13 +120,36 @@ export async function createMockOrder(
     return { error: "این فروشگاه موقتاً بسته است و سفارش جدید نمی‌پذیرد." };
   }
   if (
-    !parseTenantModules(tenant.enabled_modules).includes("ecommerce") ||
-    tenant.template_id === "corporate"
+    !parseTenantModules(tenant.enabled_modules).includes("ecommerce")
   ) {
     return { error: "ثبت سفارش اینترنتی برای این فروشگاه فعال نیست." };
   }
   if (tenantId !== customer.tenantId) {
     return { error: "برای ثبت سفارش، باید وارد حساب مشتری همین فروشگاه شوید." };
+  }
+
+  const isGold = parseTenantModules(tenant.enabled_modules).includes(
+    "gold_prices",
+  );
+  const requestHeaders = await headers();
+  const requestHost =
+    requestHeaders.get("x-forwarded-host")?.split(",")[0] ||
+    requestHeaders.get("host");
+  const requestProtocol =
+    requestHeaders.get("x-forwarded-proto")?.split(",")[0] || "https";
+  const requestOrigin = requestHost
+    ? `${requestProtocol}://${requestHost}`
+    : "http://localhost";
+  let liveGoldPrice: number | null = null;
+  if (isGold) {
+    const quote = await getMarketPrices(tenantId);
+    liveGoldPrice = getPurchasePrice(quote, "18K");
+    if (liveGoldPrice === null) {
+      return {
+        error:
+          "قیمت معتبر و تازه بازار دریافت نشد؛ برای حفظ حقوق مشتری، سفارش ثبت نشد. چند لحظه بعد دوباره تلاش کنید.",
+      };
+    }
   }
 
   let total = 0;
@@ -145,179 +165,155 @@ export async function createMockOrder(
         error: "قیمت یا وزن یک محصول معتبر نیست؛ لطفاً با فروشگاه تماس بگیرید.",
       };
     }
-    total += product.price * item.quantity;
+    const unitPrice =
+      isGold && liveGoldPrice !== null
+        ? liveGoldPrice *
+          product.weight *
+          (1 + Math.max(0, product.laborPercentage || 0) / 100)
+        : product.price;
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+      return { error: "قیمت زنده محصول معتبر نیست؛ سفارش ثبت نشد." };
+    }
+    product.price = Math.round(unitPrice);
+    total += unitPrice * item.quantity;
   }
 
-  const [orderColumnsResult, itemColumnsResult] = await Promise.all([
-    db.execute("PRAGMA table_info(orders)"),
-    db.execute("PRAGMA table_info(order_items)"),
-  ]);
-  const orderColumns = orderColumnsResult.rows as unknown as Column[];
-  const itemColumns = itemColumnsResult.rows as unknown as Column[];
-  if (orderColumns.length === 0 || itemColumns.length === 0) {
-    throw new Error("جداول سفارش در پایگاه داده آماده نیستند.");
+  const couponCode = readText(formData, "coupon_code").toUpperCase();
+  if (couponCode) {
+    const couponResult = await db.execute({
+      sql:`SELECT type, value, expires_at, minimum_total, usage_limit, used_count, is_active
+           FROM coupons WHERE tenant_id=? AND upper(code)=? LIMIT 1`,
+      args:[tenantId, couponCode],
+    });
+    const coupon = couponResult.rows[0];
+    if (
+      coupon &&
+      Number(coupon.is_active) === 1 &&
+      (!coupon.expires_at || new Date(String(coupon.expires_at)).getTime() >= Date.now()) &&
+      (coupon.usage_limit === null || Number(coupon.used_count) < Number(coupon.usage_limit)) &&
+      total >= Number(coupon.minimum_total)
+    ) {
+      const discount = coupon.type === "percent"
+        ? total * Number(coupon.value) / 100
+        : Number(coupon.value);
+      total = Math.max(0, total - discount);
+    }
   }
-  const requiresShop = orderColumns.some(
-    (column) => column.name === "shop_id" && column.notnull === 1,
-  );
-  const shopsTable = requiresShop
-    ? await db.execute(
-        `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shops'`,
-      )
-    : { rows: [] };
-  const shopResult =
-    shopsTable.rows.length > 0
-      ? await db.execute({
-          sql: `SELECT id FROM shops
-                WHERE name = ? OR (SELECT COUNT(*) FROM shops) = 1
-                ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, id
-                LIMIT 1`,
-          args: [String(tenant.name), String(tenant.name)],
-        })
-      : { rows: [] };
-  const shopId = shopResult.rows[0]?.id;
-  const orderIdColumn = orderColumns.find((column) => column.name === "id");
-  const orderId =
-    orderIdColumn?.type.toUpperCase().includes("INT")
-      ? null
-      : crypto.randomUUID();
+
+  let shippingCost = 0;
+  const settingsResult = await db.execute({
+    sql:"SELECT shipping_config, sms_api_key, sms_enabled, order_sms_template, zarinpal_enabled, zarinpal_merchant_id FROM tenant_settings WHERE tenant_id=?",
+    args:[tenantId],
+  });
+  const settings = settingsResult.rows[0];
+  if (settings?.shipping_config) {
+    try {
+      const shipping = JSON.parse(String(settings.shipping_config));
+      const cityKey = Object.keys(shipping.by_city ?? {}).find(
+        (key) => key.toLowerCase() === city.toLowerCase(),
+      );
+      shippingCost = cityKey
+        ? Number(shipping.by_city[cityKey] ?? 0)
+        : Number(shipping.presto ?? 0);
+    } catch {}
+  }
+  total += shippingCost;
+
+  const orderId = crypto.randomUUID();
   const shippingAddress = [address, city, postalCode && `کدپستی ${postalCode}`]
     .filter(Boolean)
     .join("، ");
-  const orderValues: Record<string, string | number | null> = {
-    id: orderId,
-    tenant_id: tenantId,
-    customer_id: customer.userId,
-    shop_id: shopId === undefined ? null : Number(shopId),
-    status: "pending",
-    total,
-    total_amount: total,
-    customer_name: name,
-    shipping_name: name,
-    customer_phone: phone,
-    shipping_phone: phone,
-    customer_address: shippingAddress,
-    shipping_address: shippingAddress,
-    shipping_city: city,
-    customer_city: city,
-    shipping_postal_code: postalCode || null,
-    postal_code: postalCode || null,
-    payment_ref: null,
-  };
-
-  const orderEntries = supportedEntries(orderColumns, orderValues);
-  assertRequiredColumns(orderColumns, orderEntries, "orders");
-  if (
-    orderColumns.some(
-      (column) =>
-        column.name === "shop_id" &&
-        column.notnull === 1 &&
-        shopId === undefined,
-    )
-  ) {
-    throw new Error("برای ثبت سفارش، فروشگاه متناظر در جدول shops پیدا نشد.");
-  }
-
-  const itemValues: Array<Record<string, string | number | null>> =
-    submitted.map((item) => {
-      const product = products.get(item.productId);
-      if (!product) {
-        throw new Error("محصول سبد خرید پس از بررسی پیدا نشد.");
-      }
-      return {
-        order_id: orderId ?? "__pending_order_id__",
-        tenant_id: tenantId,
-        customer_id: customer.userId,
-        product_id: Number.isFinite(Number(item.productId))
-          ? Number(item.productId)
-          : item.productId,
-        quantity: item.quantity,
-        unit_price: product.price,
-        price: product.price,
-        weight: product.weight,
-      };
-    });
-  for (const values of itemValues) {
-    const entries = supportedEntries(itemColumns, values);
-    assertRequiredColumns(itemColumns, entries, "order_items");
-  }
 
   const transaction = await db.transaction("write");
   try {
-    const insertOrder = await insertRow(
-      transaction,
-      "orders",
-      orderEntries,
-    );
-    const savedOrderId =
-      orderId ?? String(insertOrder.lastInsertRowid ?? "");
-    if (!savedOrderId) {
-      throw new Error("شناسه سفارش ذخیره‌شده در دسترس نیست.");
-    }
-
-    for (let index = 0; index < submitted.length; index += 1) {
-      const entries = supportedEntries(itemColumns, {
-        ...itemValues[index],
-        order_id:
-          orderId === null && Number.isFinite(Number(savedOrderId))
-            ? Number(savedOrderId)
-            : savedOrderId,
+    await transaction.execute({
+      sql: `INSERT INTO tenant_orders
+              (id, tenant_id, customer_id, status, total, customer_name,
+               customer_phone, customer_address, shipping_city, shipping_postal_code)
+            VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
+      args: [
+        orderId,
+        tenantId,
+        customer.userId,
+        total,
+        name,
+        phone,
+        shippingAddress,
+        city,
+        postalCode || null,
+      ],
+    });
+    for (const item of submitted) {
+      const product = products.get(item.productId);
+      if (!product) throw new Error("محصول سبد خرید پس از بررسی پیدا نشد.");
+      await transaction.execute({
+        sql: `INSERT INTO tenant_order_items
+                (id, order_id, tenant_id, customer_id, product_id, quantity, unit_price)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          crypto.randomUUID(),
+          orderId,
+          tenantId,
+          customer.userId,
+          item.productId,
+          item.quantity,
+          product.price,
+        ],
       });
-      await insertRow(transaction, "order_items", entries);
     }
     await transaction.commit();
+    const savedOrderId = orderId;
+    if (settings?.sms_enabled === 1 && settings.sms_api_key) {
+      try {
+        const template = settings.order_sms_template || "سفارش شما به شماره {order} ثبت شد";
+        await fetch(
+          `https://api.kavenegar.com/v1/${encodeURIComponent(String(settings.sms_api_key))}/verify/lookup.json`,
+          {
+            method:"POST",
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body:new URLSearchParams({
+              receptor: phone,
+              template: String(template),
+              token: savedOrderId,
+            }),
+          },
+        );
+      } catch {}
+    }
+    if (
+      settings?.zarinpal_enabled === 1 &&
+      settings.zarinpal_merchant_id &&
+      total > 0
+    ) {
+      try {
+        const callbackUrl = new URL(
+          "/api/payment/zarinpal/callback",
+          requestOrigin,
+        );
+        callbackUrl.searchParams.set("order_id", savedOrderId);
+        const response = await fetch(`${getZarinpalBaseUrl()}/pg/v4/payment/request.json`, {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({
+            merchant_id:String(settings.zarinpal_merchant_id),
+            amount:Math.round(total),
+            description:`پرداخت سفارش ${savedOrderId}`,
+            callback_url:callbackUrl.toString(),
+          }),
+        });
+        const payment = await response.json() as { data?: { authority?: string } };
+        if (payment.data?.authority) {
+          redirect(`${getZarinpalBaseUrl()}/pg/StartPay/${payment.data.authority}`);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === "NEXT_REDIRECT") throw error;
+      }
+    }
     return { orderNumber: savedOrderId };
   } catch (error) {
     await transaction.rollback();
     throw error;
   }
-}
-
-function supportedEntries(
-  columns: Column[],
-  values: Record<string, string | number | null>,
-) {
-  const available = new Set(columns.map((column) => column.name));
-  return Object.entries(values).filter(
-    ([name, value]) => available.has(name) && value !== null,
-  );
-}
-
-function assertRequiredColumns(
-  columns: Column[],
-  entries: Array<[string, string | number | null]>,
-  table: string,
-) {
-  const provided = new Set(entries.map(([name]) => name));
-  const missing = columns.find(
-    (column) =>
-      column.notnull === 1 &&
-      column.pk !== 1 &&
-      column.dflt_value === null &&
-      !provided.has(column.name),
-  );
-  if (missing) {
-    throw new Error(
-      `ثبت سفارش با ساختار فعلی جدول ${table} ممکن نیست؛ ستون ${missing.name} مقداردهی نشده است.`,
-    );
-  }
-}
-
-async function insertRow(
-  transaction: Awaited<ReturnType<typeof db.transaction>>,
-  table: "orders" | "order_items",
-  entries: Array<[string, string | number | null]>,
-) {
-  if (entries.length === 0) {
-    throw new Error(`هیچ داده‌ای برای ثبت در جدول ${table} پیدا نشد.`);
-  }
-  const columns = entries.map(([name]) => `"${name.replaceAll('"', '""')}"`);
-  const placeholders = entries.map(() => "?");
-  return transaction.execute({
-    sql: `INSERT INTO "${table}" (${columns.join(", ")})
-          VALUES (${placeholders.join(", ")})`,
-    args: entries.map(([, value]) => value),
-  });
 }
 
 function parseItems(value: string): SubmittedItem[] | null {

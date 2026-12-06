@@ -22,7 +22,7 @@ export async function updateOrderStatus(formData: FormData): Promise<void> {
 
   const normalizedOrderId = orderId.trim();
   const existingOrder = await db.execute({
-    sql: "SELECT customer_id FROM orders WHERE id = ? AND tenant_id = ? LIMIT 1",
+    sql: "SELECT customer_id FROM tenant_orders WHERE id = ? AND tenant_id = ? LIMIT 1",
     args: [normalizedOrderId, tenantId],
   });
   const customerId = existingOrder.rows[0]?.customer_id;
@@ -31,7 +31,7 @@ export async function updateOrderStatus(formData: FormData): Promise<void> {
   }
 
   const result = await db.execute({
-    sql: "UPDATE orders SET status = ? WHERE id = ? AND tenant_id = ?",
+    sql: "UPDATE tenant_orders SET status = ? WHERE id = ? AND tenant_id = ?",
     args: [status, normalizedOrderId, tenantId],
   });
   if (result.rowsAffected !== 1) {

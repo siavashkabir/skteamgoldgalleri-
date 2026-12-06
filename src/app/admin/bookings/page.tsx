@@ -14,7 +14,6 @@ const labels: Record<(typeof statuses)[number], string> = {
 export default async function BookingsPage() {
   const context = await getTenantAdminContext();
   if (
-    context.role !== "super_admin" &&
     !context.enabledModules.some(
       (module) => module === "booking" || module === "tourism",
     )
@@ -22,7 +21,8 @@ export default async function BookingsPage() {
     notFound();
   }
   const result = await db.execute({
-    sql: `SELECT id, name, phone, service_id, booking_date, status
+    sql: `SELECT id, name, phone, service_id, booking_date, booking_time,
+                 notes, source, status
           FROM bookings WHERE tenant_id = ? ORDER BY booking_date DESC`,
     args: [context.tenantId],
   });
@@ -44,7 +44,16 @@ export default async function BookingsPage() {
                     <h2 className="font-semibold">{String(row.name)}</h2>
                     <p className="mt-1 text-sm text-[#aaa79b]" dir="ltr">{String(row.phone)}</p>
                     <p className="mt-2 text-xs text-[#969387]">
-                      {String(row.service_id || "بدون خدمت مشخص")} · {String(row.booking_date)}
+                      {String(row.service_id || "بدون خدمت مشخص")} ·{" "}
+                      {String(row.booking_date)}
+                      {row.booking_time ? ` ساعت ${String(row.booking_time)}` : ""}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#77766e]">
+                      منبع: {row.source === "ai_chat" ? "چت هوش مصنوعی" : "فرم وب‌سایت"}
+                      {row.notes ? ` · ${String(row.notes)}` : ""}
+                    </p>
+                    <p className="mt-1 text-[11px] font-mono text-[#77766e]">
+                      کد پیگیری: {id.slice(0, 8).toUpperCase()}
                     </p>
                   </div>
                   <span className="rounded-full bg-white/[0.06] px-3 py-1 text-xs">{labels[status]}</span>

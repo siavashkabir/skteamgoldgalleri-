@@ -54,10 +54,10 @@ export async function addItemToCart(formData: FormData): Promise<void> {
   }
 
   await db.execute({
-    sql: `INSERT INTO cart_items (id, tenant_id, customer_id, product_id, quantity)
+    sql: `INSERT INTO tenant_cart_items (id, tenant_id, customer_id, product_id, quantity)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(tenant_id, customer_id, product_id)
-          DO UPDATE SET quantity = MIN(cart_items.quantity + excluded.quantity, 99)`,
+          DO UPDATE SET quantity = MIN(tenant_cart_items.quantity + excluded.quantity, 99)`,
     args: [crypto.randomUUID(), tenantId, userId, productId, quantity],
   });
   revalidatePath("/profile");
@@ -71,7 +71,7 @@ export async function removeCartItem(formData: FormData): Promise<void> {
   }
 
   await db.execute({
-    sql: "DELETE FROM cart_items WHERE id = ? AND tenant_id = ? AND customer_id = ?",
+    sql: "DELETE FROM tenant_cart_items WHERE id = ? AND tenant_id = ? AND customer_id = ?",
     args: [itemId, tenantId, userId],
   });
   revalidatePath("/profile");
@@ -84,7 +84,7 @@ export async function submitCustomOrder(
   const returnPath = safeReturnPath(readText(formData, "return_path"));
   const customer = await getOptionalCustomerContext();
   if (!customer) {
-    redirect(`/login?next=${encodeURIComponent(returnPath)}`);
+    redirect("/login");
   }
   const { userId, tenantId } = customer;
   const description = readText(formData, "description");
@@ -127,7 +127,7 @@ export async function submitCustomOrder(
   }
 
   await db.execute({
-    sql: `INSERT INTO custom_orders
+    sql: `INSERT INTO tenant_custom_orders
             (id, tenant_id, customer_id, image_url, description, contact_info)
           VALUES (?, ?, ?, ?, ?, ?)`,
     args: [

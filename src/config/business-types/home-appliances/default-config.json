@@ -1,0 +1,27 @@
+{
+  "id": "home-appliances",
+  "group": "retail",
+  "label": "لوازم خانگی برقی",
+  "template_id": "minimal",
+  "hero_style": "retail",
+  "recommended_modules": [
+    "ecommerce"
+  ],
+  "allowed_modules": [
+    "ecommerce",
+    "gallery"
+  ],
+  "theme": {
+    "primary": "#20242a",
+    "background": "#ffffff",
+    "text": "#17191c",
+    "accent": "#5b626a",
+    "card": "#f7f7f5"
+  },
+  "content": {
+    "hero_title": "لوازم خانگی برقی",
+    "hero_subtitle": "کالای اصل، قیمت مناسب و ثبت سفارش آسان از همه‌جا",
+    "description": "جدیدترین لوازم خانگی برقی با گارانتی معتبر و قیمت رقابتی.",
+    "cta_label": "دیدن محصولات"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "language-institute",
+  "group": "education",
+  "label": "آموزشگاه زبان",
+  "template_id": "classic",
+  "hero_style": "learn",
+  "recommended_modules": [
+    "booking",
+    "gallery"
+  ],
+  "allowed_modules": [
+    "booking",
+    "gallery",
+    "ecommerce"
+  ],
+  "theme": {
+    "primary": "#7a3b9e",
+    "background": "#faf5ff",
+    "text": "#2b1740",
+    "accent": "#c58ae0",
+    "card": "#ffffff"
+  },
+  "content": {
+    "hero_title": "آموزشگاه زبان",
+    "hero_subtitle": "یادگیری اصولی با مدرسان مجرب و کلاس‌های متناسب با سطح شما",
+    "description": "دوره‌های عمومی، مکالمه و آمادگی آزمون‌های بین‌المللی با مدرسان مجرب.",
+    "cta_label": "ثبت درخواست و نوبت"
+  }
+}
