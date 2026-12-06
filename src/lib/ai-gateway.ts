@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { AiProviderKind } from "@/lib/ai-store";
+
 export type ChatRole = "system" | "user" | "assistant";
 
 export type ChatMessage = {
@@ -18,6 +20,10 @@ export type GenerateResult = {
   model: string;
 };
 
+export type SectionGenerateResult = GenerateResult & {
+  source: "section" | "fallback";
+};
+
 export type AiGatewayErrorCode = "ALL_PROVIDERS_FAILED" | "INVALID_REQUEST";
 
 export class AiGatewayError extends Error {
@@ -33,69 +39,67 @@ export class AiGatewayError extends Error {
 
 type ResolvedProvider = {
   provider: string;
+  kind: AiProviderKind;
+  baseUrl: string;
   model: string;
   apiKey: string;
 };
 
-const DEFAULT_MODELS: Record<string, string> = {
-  openai: "gpt-4o-mini",
-  openrouter: "openai/gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-20241022",
-  google: "gemini-1.5-flash",
-  groq: "llama-3.3-70b-versatile",
-  deepseek: "deepseek-chat",
-};
-
-function defaultModelFor(provider: string): string {
-  return DEFAULT_MODELS[provider] ?? "gpt-4o-mini";
-}
-
 async function loadProvidersForTenant(tenantId: string): Promise<ResolvedProvider[]> {
-  const { db } = await import("@/lib/db");
-  let rows: Array<Record<string, unknown>> = [];
-  try {
-    const result = await db.execute({
-      sql: `SELECT provider, api_key_encrypted, model, priority
-            FROM ai_providers
-            WHERE tenant_id = ? AND enabled = 1
-            ORDER BY priority ASC`,
-      args: [tenantId],
-    });
-    rows = result.rows as Array<Record<string, unknown>>;
-  } catch {
-    rows = [];
-  }
-
+  const { getProviderRows, findProviderDefinition } = await import("@/lib/ai-store");
+  const rows = await getProviderRows(tenantId);
   const providers: ResolvedProvider[] = [];
+
   for (const row of rows) {
-    const provider = typeof row.provider === "string" ? row.provider : "";
-    if (!provider) continue;
-    const apiKey = typeof row.api_key_encrypted === "string" ? row.api_key_encrypted.trim() : "";
-    if (!apiKey) continue;
-    const model = typeof row.model === "string" && row.model.trim() ? row.model.trim() : defaultModelFor(provider);
-    providers.push({ provider, model, apiKey });
+    if (!row.enabled || !row.apiKey) continue;
+    const definition = findProviderDefinition(row.provider);
+    if (!definition) continue;
+    providers.push({
+      provider: row.provider,
+      kind: definition.kind,
+      baseUrl: row.baseUrl || definition.baseUrl,
+      model: row.model || definition.defaultModel,
+      apiKey: row.apiKey,
+    });
   }
 
   if (providers.length > 0) return providers;
 
+  // Server-side fallback for deployments that keep a single key in the worker
+  // environment instead of the per-tenant rows in Supabase.
+  if (process.env.GROQ_API_KEY) {
+    providers.push({
+      provider: "groq",
+      kind: "openai",
+      baseUrl: "https://api.groq.com/openai/v1",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+      apiKey: process.env.GROQ_API_KEY,
+    });
+  }
   if (process.env.OPENAI_API_KEY) {
     providers.push({
       provider: "openai",
-      model: process.env.OPENAI_MODEL || defaultModelFor("openai"),
+      kind: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
       apiKey: process.env.OPENAI_API_KEY,
     });
   }
   if (process.env.OPENROUTER_API_KEY) {
     providers.push({
       provider: "openrouter",
-      model: process.env.OPENROUTER_MODEL || defaultModelFor("openrouter"),
+      kind: "openai",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini",
       apiKey: process.env.OPENROUTER_API_KEY,
     });
   }
   if (process.env.ANTHROPIC_API_KEY) {
     providers.push({
       provider: "anthropic",
-      model: process.env.ANTHROPIC_MODEL || defaultModelFor("anthropic"),
+      kind: "anthropic",
+      baseUrl: "https://api.anthropic.com/v1",
+      model: process.env.ANTHROPIC_MODEL || "claude-3-5-haiku-20241022",
       apiKey: process.env.ANTHROPIC_API_KEY,
     });
   }
@@ -103,13 +107,14 @@ async function loadProvidersForTenant(tenantId: string): Promise<ResolvedProvide
 }
 
 async function callOpenAICompatible(
-  endpoint: string,
+  baseUrl: string,
   apiKey: string,
   model: string,
   messages: ChatMessage[],
   options: GenerateOptions,
   extraHeaders: Record<string, string> = {},
 ): Promise<string> {
+  const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   const res = await fetch(endpoint, {
     method: "POST",
     headers: {
@@ -138,6 +143,7 @@ async function callOpenAICompatible(
 }
 
 async function callAnthropic(
+  baseUrl: string,
   apiKey: string,
   model: string,
   messages: ChatMessage[],
@@ -150,7 +156,7 @@ async function callAnthropic(
   const convo = messages
     .filter((m) => m.role !== "system")
     .map((m) => ({ role: m.role, content: m.content }));
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/messages`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -177,6 +183,7 @@ async function callAnthropic(
 }
 
 async function callGoogle(
+  baseUrl: string,
   apiKey: string,
   model: string,
   messages: ChatMessage[],
@@ -192,7 +199,7 @@ async function callGoogle(
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }],
     }));
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -219,33 +226,28 @@ async function callGoogle(
 }
 
 async function callProvider(
-  p: ResolvedProvider,
+  provider: ResolvedProvider,
   messages: ChatMessage[],
   options: GenerateOptions,
 ): Promise<string> {
-  switch (p.provider) {
-    case "openai":
-      return callOpenAICompatible("https://api.openai.com/v1/chat/completions", p.apiKey, p.model, messages, options);
-    case "openrouter":
-      return callOpenAICompatible(
-        "https://openrouter.ai/api/v1/chat/completions",
-        p.apiKey,
-        p.model,
-        messages,
-        options,
-        { "HTTP-Referer": "https://skteam.ir", "X-Title": "SK Team Platform" },
-      );
-    case "groq":
-      return callOpenAICompatible("https://api.groq.com/openai/v1/chat/completions", p.apiKey, p.model, messages, options);
-    case "deepseek":
-      return callOpenAICompatible("https://api.deepseek.com/v1/chat/completions", p.apiKey, p.model, messages, options);
-    case "anthropic":
-      return callAnthropic(p.apiKey, p.model, messages, options);
-    case "google":
-      return callGoogle(p.apiKey, p.model, messages, options);
-    default:
-      throw new Error(`Unsupported provider: ${p.provider}`);
+  if (provider.kind === "anthropic") {
+    return callAnthropic(provider.baseUrl, provider.apiKey, provider.model, messages, options);
   }
+  if (provider.kind === "google") {
+    return callGoogle(provider.baseUrl, provider.apiKey, provider.model, messages, options);
+  }
+  const extraHeaders: Record<string, string> =
+    provider.provider === "openrouter"
+      ? { "HTTP-Referer": "https://skteam.ir", "X-Title": "SK Team Platform" }
+      : {};
+  return callOpenAICompatible(
+    provider.baseUrl,
+    provider.apiKey,
+    provider.model,
+    messages,
+    options,
+    extraHeaders,
+  );
 }
 
 export async function generateWithFallback(
@@ -268,11 +270,11 @@ export async function generateWithFallback(
 
   let lastError: unknown = null;
   let attempts = 0;
-  for (const p of providers) {
+  for (const provider of providers) {
     attempts++;
     try {
-      const content = await callProvider(p, messages, options);
-      return { content, provider: p.provider, model: p.model };
+      const content = await callProvider(provider, messages, options);
+      return { content, provider: provider.provider, model: provider.model };
     } catch (err) {
       lastError = err;
     }
@@ -284,4 +286,54 @@ export async function generateWithFallback(
     `همه سرویس‌دهنده‌ها ناموفق بودند: ${detail}`,
     attempts,
   );
+}
+
+/**
+ * Generates content with the model that the master admin picked for a section;
+ * when that model is missing or fails, it falls back to the tenant provider list
+ * so the panel always gets an answer (flagged with `source: "fallback"`).
+ */
+export async function generateForSection(
+  tenantId: string,
+  section: string,
+  messages: ChatMessage[],
+  options: GenerateOptions = {},
+): Promise<SectionGenerateResult> {
+  const { getSectionSettings, getProviderRows, findProviderDefinition } = await import(
+    "@/lib/ai-store"
+  );
+  const [settings, rows] = await Promise.all([
+    getSectionSettings(tenantId),
+    getProviderRows(tenantId),
+  ]);
+  const setting = settings.find((item) => item.section === section);
+
+  if (setting) {
+    const definition = findProviderDefinition(setting.provider);
+    const row = rows.find(
+      (item) => item.provider === setting.provider && item.enabled && item.apiKey,
+    );
+    if (definition && row) {
+      const model = setting.model || row.model || definition.defaultModel;
+      try {
+        const content = await callProvider(
+          {
+            provider: row.provider,
+            kind: definition.kind,
+            baseUrl: row.baseUrl || definition.baseUrl,
+            model,
+            apiKey: row.apiKey,
+          },
+          messages,
+          options,
+        );
+        return { content, provider: row.provider, model, source: "section" };
+      } catch (error) {
+        console.error(`AI section ${section} failed on ${row.provider}`, error);
+      }
+    }
+  }
+
+  const result = await generateWithFallback(tenantId, messages, options);
+  return { ...result, source: "fallback" };
 }
