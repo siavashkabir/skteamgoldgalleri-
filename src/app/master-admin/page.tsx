@@ -278,7 +278,7 @@ async function MasterAdminContent() {
               <h2 className="mb-3 text-base font-semibold" id="global-banner-heading">
                 بنر سراسری فروشگاه‌ها
               </h2>
-              <GlobalBannerForm initialText={bannerText} />
+              <GlobalBannerForm bannerText={bannerText} />
             </section>
 
             <section aria-labelledby="platform-settings-heading">
