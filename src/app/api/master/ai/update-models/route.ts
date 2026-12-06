@@ -1,5 +1,5 @@
 import { getSuperAdminContext } from "@/lib/admin-context";
-import { db } from "@/lib/db";
+import { findProviderDefinition, upsertProviderRow } from "@/lib/ai-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,36 +8,40 @@ export async function POST(request: Request) {
   try {
     await getSuperAdminContext();
     const body = (await request.json()) as {
-      tenantId: string;
-      models: Array<{ provider: string; model: string }>;
+      tenantId?: unknown;
+      models?: unknown;
     };
 
-    const tenantId = body.tenantId;
-    const models = body.models;
-
+    const tenantId = typeof body.tenantId === "string" ? body.tenantId.trim() : "";
     if (!tenantId) {
       return Response.json({ error: "فروشگاه مشخص نشده است." }, { status: 400 });
     }
-
-    if (!models || !Array.isArray(models)) {
+    if (!Array.isArray(body.models)) {
       return Response.json({ error: "فرمت مدل‌ها معتبر نیست." }, { status: 400 });
     }
 
-    for (const model of models) {
-      await db.execute({
-        sql: `
-          INSERT INTO ai_providers (tenant_id, provider, model, enabled, base_url, priority, updated_at)
-          VALUES (?, ?, ?, 1, '', 0, CURRENT_TIMESTAMP)
-          ON CONFLICT (tenant_id, provider)
-          DO UPDATE SET model = ?, enabled = 1, updated_at = CURRENT_TIMESTAMP
-        `,
-        args: [tenantId, model.provider, model.model, model.model],
+    let updatedCount = 0;
+    for (const raw of body.models) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const provider = typeof item.provider === "string" ? item.provider.trim() : "";
+      const model = typeof item.model === "string" ? item.model.trim() : "";
+      if (!provider || !model) continue;
+      const definition = findProviderDefinition(provider);
+      if (!definition) continue;
+
+      await upsertProviderRow({
+        tenantId,
+        provider: definition.id,
+        model,
+        enabled: true,
       });
+      updatedCount++;
     }
 
-    return Response.json({ success: true, updatedCount: models.length });
-  } catch (error: any) {
-    console.error("Update models error:", error);
-    return Response.json({ error: error.message ?? "خطا در آپدیت مدل‌ها" }, { status: 500 });
+    return Response.json({ success: true, updatedCount });
+  } catch (error) {
+    console.error("Update models error", error);
+    return Response.json({ error: "آپدیت مدل‌ها انجام نشد." }, { status: 500 });
   }
 }
