@@ -19,17 +19,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Restore src from the working state of 2026-12-03
+      - name: Restore the tree of the last green deploy
         run: |
           set -euo pipefail
-          GOOD=926799efdd1c5fc0a85a55e3ada0ffc1e06716e6
+          GOOD=4da9fdb525cf0f94ecffc97080bdc05cd2d08705
           git config user.name "siavashkabir"
           git config user.email "sk.team.it@gmail.com"
-          git rm -rq src
-          git checkout "$GOOD" -- src
-          git add -A src
-          git diff --cached --stat
-          git commit -m "Restore the panel code to the working state of 2026-12-03"
+          git rm -rq .
+          git checkout "$GOOD" -- .
+          git status --short | head -40
+          git commit -m "Restore the panel to the last working 2026-12-04 build"
           git push origin HEAD:main
       - name: Create .env.local
         run: |
