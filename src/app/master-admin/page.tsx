@@ -134,11 +134,6 @@ async function MasterAdminContent() {
     masterSettingsResult.rows[0]?.banner_text == null
       ? ""
       : String(masterSettingsResult.rows[0].banner_text);
-  void bannerText;
-  void EditTenantDialog;
-  void impersonateTenant;
-  void DEFAULT_STORE_SLUG;
-  void DEFAULT_TENANT_ID;
 
   return (
     <div className="min-h-screen bg-[#10100f] text-[#f5f2e9]">
@@ -245,7 +240,10 @@ async function MasterAdminContent() {
                 {accountEmail.slice(0, 1).toLocaleUpperCase("fa-IR")}
               </span>
               <form action={signOut} className="lg:hidden">
-                <button aria-label="خروج از حساب" className="rounded-lg p-2 text-[#969387] transition hover:bg-white/[0.05] hover:text-white">
+                <button
+                  aria-label="خروج از حساب"
+                  className="rounded-lg p-2 text-[#969387] transition hover:bg-white/[0.05] hover:text-white"
+                >
                   <LogoutIcon />
                 </button>
               </form>
