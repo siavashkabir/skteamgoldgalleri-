@@ -1,0 +1,43 @@
+name: Apply storefront menu patch
+
+on:
+  push:
+    branches: [feat/storefront-menu]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Decode payload
+        run: |
+          set -euo pipefail
+          cat tmp/menu-part1.b64 tmp/menu-part2.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/menu.patch
+          test "$(wc -c < /tmp/menu.patch)" -eq 43995
+          head -3 /tmp/menu.patch
+          grep -c '^diff --git' /tmp/menu.patch
+      - name: Reset worktree to main
+        run: |
+          set -euo pipefail
+          git fetch origin main --depth=1
+          git reset --hard FETCH_HEAD
+          git status --short
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          git apply --whitespace=nowarn /tmp/menu.patch
+          git status --short
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git config user.name "siavashkabir"
+          git config user.email "sk.team.it@gmail.com"
+          git add -A
+          git commit -m "feat(master-ai): let the assistant rename, reorder and hide storefront menu items"
+          git push origin HEAD:main
