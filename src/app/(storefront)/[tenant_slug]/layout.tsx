@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getStoreBySlug, getStorefrontCategories } from "@/lib/storefront-data";
+import { getStoreBySlug, getStorefrontCategories, getCurrentPreviewToken, getPreviewRecord } from "@/lib/storefront-data";
 import StorefrontFrame from "../storefront-frame";
 import { db } from "@/lib/db";
 import { randomUUID } from "node:crypto";
@@ -16,11 +16,14 @@ export default async function TenantStorefrontLayout({
   if (!store) {
     notFound();
   }
+  const previewToken = await getCurrentPreviewToken();
+  const previewRecord = previewToken ? await getPreviewRecord(previewToken) : null;
+  const isPreview = Boolean(previewRecord && previewRecord.tenantId === store.id);
 
   const categories = await getStorefrontCategories(store.id);
   await db.execute({
     sql:"INSERT INTO page_views (id, tenant_id, path) VALUES (?, ?, ?)",
     args:[randomUUID(), store.id, "/"],
   }).catch(() => undefined);
-  return <StorefrontFrame categories={categories} store={store}>{children}</StorefrontFrame>;
+  return <StorefrontFrame categories={categories} store={store} isPreview={isPreview}>{children}</StorefrontFrame>;
 }

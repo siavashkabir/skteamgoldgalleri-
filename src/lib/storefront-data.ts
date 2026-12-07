@@ -1,5 +1,6 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { getDbClient } from "@/lib/db";
 import {
   DEFAULT_STORE_SLUG,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/storefront-types";
 import { filterModulesForBusiness } from "@/lib/business-categories";
 import { isValidTenantDomain, normalizeTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
-import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme-settings";
+import { DEFAULT_THEME_SETTINGS, parseThemeSettings, type ThemeSettings } from "@/lib/theme-settings";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
 import { parseTenantModules } from "@/lib/tenant-modules";
 import { resolveTenantDomain } from "@/lib/tenant-domain-resolver";
@@ -71,10 +72,12 @@ export async function getStoreBySlug(
   try {
     const db = await getStorefrontDatabase();
     if (!db) {
-      return slug.toLowerCase() === DEFAULT_TENANT_ID ||
-          slug.toLowerCase() === DEFAULT_STORE_SLUG
-        ? fallbackDefaultStore
-        : null;
+      const fallback =
+        slug.toLowerCase() === DEFAULT_TENANT_ID ||
+        slug.toLowerCase() === DEFAULT_STORE_SLUG
+          ? fallbackDefaultStore
+          : null;
+      return await applyPreviewIfAny(fallback);
     }
 
     const shopsTable = await db.execute(
@@ -121,7 +124,7 @@ export async function getStoreBySlug(
   const tenantId = String(row.id);
   const businessType =
     row.business_type === null ? null : String(row.business_type);
-  return {
+  const store: StorefrontStore = {
     id: tenantId,
     slug: tenantId.toLowerCase() === DEFAULT_TENANT_ID
       ? DEFAULT_STORE_SLUG
@@ -170,12 +173,15 @@ export async function getStoreBySlug(
           )
         : String(row.enabled_currencies),
   };
+  return await applyPreviewIfAny(store);
   } catch (error) {
     console.error(`Could not load storefront "${slug}":`, error);
-    return slug.toLowerCase() === DEFAULT_TENANT_ID ||
+    const fallback =
+      slug.toLowerCase() === DEFAULT_TENANT_ID ||
       slug.toLowerCase() === DEFAULT_STORE_SLUG
-      ? fallbackDefaultStore
-      : null;
+        ? fallbackDefaultStore
+        : null;
+    return await applyPreviewIfAny(fallback);
   }
 }
 
@@ -495,6 +501,115 @@ function parseStringRecord(value: unknown): Record<string, string> {
     return {};
   }
   return parsed as Record<string, string>;
+}
+
+export type PreviewOverrides = {
+  name?: string;
+  description?: string;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  businessType?: string | null;
+  templateId?: string;
+  theme?: ThemeSettings | null;
+};
+
+export async function getCurrentPreviewToken(): Promise<string | null> {
+  try {
+    const h = await headers();
+    const fromHeader = h.get("x-preview-token");
+    if (fromHeader && fromHeader.trim()) return fromHeader.trim().slice(0, 100);
+  } catch {
+    // headers() unavailable outside request scope
+  }
+  return null;
+}
+
+export async function getPreviewRecord(
+  token: string,
+): Promise<{ tenantId: string; expiresAt: number; overrides: PreviewOverrides } | null> {
+  if (!token || token.length > 100) return null;
+  try {
+    const db = await getStorefrontDatabase();
+    if (!db) return null;
+    const result = await db.execute({
+      sql: "SELECT value FROM platform_settings WHERE key = ? LIMIT 1",
+      args: [`preview_${token}`],
+    });
+    const raw = result.rows[0]?.value;
+    if (typeof raw !== "string") return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const data = parsed as Record<string, unknown>;
+    const expiresAt = Number(data.expiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      await db
+        .execute({
+          sql: "DELETE FROM platform_settings WHERE key = ?",
+          args: [`preview_${token}`],
+        })
+        .catch(() => undefined);
+      return null;
+    }
+    const tenantId = typeof data.tenantId === "string" ? data.tenantId : "";
+    if (!tenantId) return null;
+    const overrides =
+      data.overrides && typeof data.overrides === "object" && !Array.isArray(data.overrides)
+        ? (data.overrides as PreviewOverrides)
+        : {};
+    return { tenantId, expiresAt, overrides };
+  } catch {
+    return null;
+  }
+}
+
+function applyPreviewOverrides(
+  store: StorefrontStore,
+  overrides: PreviewOverrides,
+): StorefrontStore {
+  const next = { ...store };
+  if (typeof overrides.name === "string" && overrides.name.trim()) {
+    next.name = overrides.name.trim();
+  }
+  if (overrides.description !== undefined) {
+    next.description =
+      typeof overrides.description === "string" ? overrides.description : store.description;
+  }
+  if (overrides.heroTitle !== undefined) {
+    next.heroTitle =
+      overrides.heroTitle === null ? null : String(overrides.heroTitle ?? store.heroTitle);
+  }
+  if (overrides.heroSubtitle !== undefined) {
+    next.heroSubtitle =
+      overrides.heroSubtitle === null ? null : String(overrides.heroSubtitle ?? store.heroSubtitle);
+  }
+  if (typeof overrides.businessType === "string" || overrides.businessType === null) {
+    next.businessType = overrides.businessType as string | null;
+  }
+  if (typeof overrides.templateId === "string") {
+    next.templateId = overrides.templateId as StorefrontStore["templateId"];
+  }
+  if (overrides.theme && typeof overrides.theme === "object") {
+    next.themeSettings = overrides.theme;
+  }
+  return next;
+}
+
+async function applyPreviewIfAny(
+  store: StorefrontStore | null,
+): Promise<StorefrontStore | null> {
+  if (!store) return null;
+  const token = await getCurrentPreviewToken();
+  if (!token) return store;
+  const record = await getPreviewRecord(token);
+  if (!record || record.tenantId !== store.id || record.expiresAt <= Date.now()) {
+    return store;
+  }
+  return applyPreviewOverrides(store, record.overrides);
 }
 
 export function categorySlug(name: string): string {

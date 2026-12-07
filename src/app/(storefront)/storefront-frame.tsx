@@ -14,10 +14,12 @@ export default async function StorefrontFrame({
   children,
   store,
   categories = [],
+  isPreview = false,
 }: {
   children: ReactNode;
   store: StorefrontStore;
   categories?: StorefrontCategory[];
+  isPreview?: boolean;
 }) {
   const palette = resolveThemeSettings(store.templateId, store.themeSettings);
   const { bgImageUrl, bgOpacity } = palette;
@@ -101,6 +103,11 @@ export default async function StorefrontFrame({
               {warning ? (
                 <div className="bg-amber-400/15 px-4 py-2 text-center text-xs text-amber-100">
                   {warning}
+                </div>
+              ) : null}
+              {isPreview ? (
+                <div className="bg-amber-500/90 px-4 py-2 text-center text-xs font-semibold text-[#1a1408]">
+                  پیش‌نمایش موقت — تغییرات هنوز ذخیره نشده‌اند. برای اعمال، به پنل مستر ادمین برگردید.
                 </div>
               ) : null}
               <StorefrontHeader categories={categories} store={store} />

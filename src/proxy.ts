@@ -119,6 +119,10 @@ export async function proxy(request: NextRequest) {
   if (customStoreSlug) {
     requestHeaders.set("x-tenant-slug", customStoreSlug);
   }
+  const previewToken = request.nextUrl.searchParams.get("preview")?.trim();
+  if (previewToken && previewToken.length <= 100) {
+    requestHeaders.set("x-preview-token", previewToken);
+  }
   const rewriteUrl =
     customStoreSlug && !platformRoute && !isMasterAdminRoute
       ? request.nextUrl.clone()
