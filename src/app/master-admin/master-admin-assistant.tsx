@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_THEME_SETTINGS, isThemeColor, type ThemeSettings } from "@/lib/theme-settings";
+import {
+  assertStorefrontLayoutPatch,
+  DEFAULT_THEME_SETTINGS,
+  isThemeColor,
+  mergeStorefrontLayout,
+  STOREFRONT_LAYOUT_SECTION_LABELS,
+  STOREFRONT_NAV_ITEM_LABELS,
+  type StorefrontLayout,
+  type StorefrontNavItem,
+  type ThemeSettings,
+} from "@/lib/theme-settings";
 import { mergeMasterAiProposals } from "@/lib/master-ai-proposal";
 
 type TenantOption = { id: string; name: string; domain: string | null; themeSettings?: ThemeSettings };
@@ -474,6 +484,192 @@ export default function MasterAdminAssistant({
   );
 }
 
+type PreviewPalette = Record<
+  "primary" | "background" | "text" | "accent" | "card" | "surface" | "muted" | "border",
+  string
+>;
+
+function LayoutLivePreview({
+  layout,
+  palette,
+  storeName,
+}: {
+  layout: StorefrontLayout;
+  palette: PreviewPalette;
+  storeName: string;
+}) {
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const visibleItems = layout.nav.items.filter((item) => item.visible);
+  const hiddenItems = layout.nav.items.filter((item) => !item.visible);
+  const label = (item: StorefrontNavItem) =>
+    item.label ?? STOREFRONT_NAV_ITEM_LABELS[item.id];
+  const hamburgerActive =
+    layout.nav.mobileMenu === "always" ||
+    (layout.nav.mobileMenu === "auto" &&
+      visibleItems.some((item) => item.id !== "cart" && item.id !== "wishlist"));
+  const hamburgerLabel = layout.nav.mobileMenu === "always"
+    ? "همیشه فعال"
+    : layout.nav.mobileMenu === "never"
+      ? "خاموش"
+      : "خودکار";
+  const headerHeight = layout.headerDensity === "compact" ? 42 : 54;
+  const justify =
+    layout.menuAlign === "start"
+      ? "justify-start gap-4"
+      : layout.menuAlign === "center"
+        ? "justify-center gap-4"
+        : "justify-between";
+  const menuColumns =
+    layout.mobileMenuStyle === "list" || layout.mobileMenuColumns === 1
+      ? "grid-cols-1"
+      : "grid-cols-2";
+
+  const desktopMenu = (
+    <div className={`flex flex-wrap items-center ${justify} gap-2`}>
+      {visibleItems.length ? (
+        visibleItems.map((item) => (
+          <span
+            className="whitespace-nowrap rounded-md px-1.5 py-1 text-[9px]"
+            key={item.id}
+            style={{ color: palette.muted }}
+          >
+            {item.id === "wishlist" ? "♡" : item.id === "cart" ? `${label(item)} · ۰` : label(item)}
+          </span>
+        ))
+      ) : (
+        <span className="text-[9px]" style={{ color: palette.muted }}>
+          هیچ آیتمی برای نمایش در منوی اصلی نیست.
+        </span>
+      )}
+      {hamburgerActive ? (
+        <span
+          aria-label="دکمهٔ منوی همبرگری"
+          className="flex h-6 w-6 items-center justify-center rounded-md border text-[10px]"
+          style={{ borderColor: palette.border, color: palette.text }}
+        >
+          ☰
+        </span>
+      ) : null}
+      <span
+        className="rounded-md px-2 py-1 text-[9px] font-semibold"
+        style={{ backgroundColor: palette.primary, color: palette.background }}
+      >
+        ورود / حساب
+      </span>
+    </div>
+  );
+
+  const mobileMenu = (
+    <div
+      className={`grid ${menuColumns} gap-1.5 rounded-b-lg border-t p-2`}
+      style={{ backgroundColor: palette.background, borderColor: palette.border }}
+    >
+      {visibleItems.map((item) => (
+        <span
+          className="rounded-md px-2 py-1.5 text-[9px]"
+          key={item.id}
+          style={{
+            backgroundColor: palette.surface,
+            color: palette.muted,
+            gridColumn: item.id === "categories" ? "1 / -1" : undefined,
+          }}
+        >
+          {item.id === "wishlist" ? `♡ ${label(item)}` : item.id === "cart" ? `${label(item)} · ۰` : label(item)}
+        </span>
+      ))}
+      <span
+        className="rounded-md px-2 py-1.5 text-center text-[9px] font-semibold"
+        style={{ backgroundColor: palette.primary, color: palette.background, gridColumn: "1 / -1" }}
+      >
+        ورود / حساب
+      </span>
+    </div>
+  );
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-[#0d0d0c] p-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1" role="group" aria-label="نمای پیش‌نمایش">
+          {(["desktop", "mobile"] as const).map((mode) => (
+            <button
+              className={`rounded-md px-2 py-1 text-[10px] ${device === mode ? "bg-[#d6ad56] font-semibold text-[#211a0d]" : "border border-white/10 text-[#c5c1b6]"}`}
+              key={mode}
+              onClick={() => setDevice(mode)}
+              type="button"
+            >
+              {mode === "desktop" ? "دسکتاپ" : "موبایل"}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] text-[#969387]">
+          منوی همبرگری: {hamburgerLabel} · {layout.mobileMenuStyle === "list" || layout.mobileMenuColumns === 1 ? "یک‌ستونه" : "دو‌ستونه"} · هدر {layout.headerDensity === "compact" ? "فشرده" : "معمولی"}
+        </span>
+      </div>
+
+      <div
+        className={`overflow-hidden rounded-lg border ${device === "desktop" ? "w-full" : "mx-auto w-[220px]"}`}
+        style={{ backgroundColor: palette.background, borderColor: palette.border }}
+      >
+        <div
+          className={`flex items-center ${justify} gap-2 px-2`}
+          style={{ height: headerHeight, backgroundColor: palette.background }}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[9px] font-bold"
+              style={{ backgroundColor: palette.surface, color: palette.primary }}
+            >
+              {storeName.trim().slice(0, 1) || "ت"}
+            </span>
+            <span className="truncate text-[10px] font-semibold" style={{ color: palette.text }}>
+              {storeName || "نام فروشگاه"}
+            </span>
+          </span>
+          {device === "desktop" ? desktopMenu : (
+            hamburgerActive ? (
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-md border text-[10px]"
+                style={{ borderColor: palette.border, color: palette.text }}
+              >
+                ☰
+              </span>
+            ) : (
+              <span className="text-[9px]" style={{ color: palette.muted }}>
+                بدون منوی همبرگری
+              </span>
+            )
+          )}
+        </div>
+        {device === "mobile" && hamburgerActive ? mobileMenu : null}
+        <div className="px-2 py-2" style={{ backgroundColor: palette.card }}>
+          <p
+            className={`text-[9px] leading-4 ${layout.heroAlign === "center" ? "text-center" : layout.heroAlign === "end" ? "text-left" : "text-right"}`}
+            style={{ color: palette.text, fontSize: layout.heroSize === "lg" ? 11 : layout.heroSize === "sm" ? 8 : 9 }}
+          >
+            پیش‌نمایش عنوان و متن هیرو
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-1">
+        {layout.sectionOrder.map((section, index) => (
+          <span
+            className={`rounded-md border px-1.5 py-0.5 text-[9px] ${layout.hiddenSections.includes(section) ? "border-red-300/25 text-red-200/70 line-through" : "border-white/10 text-[#c5c1b6]"}`}
+            key={section}
+          >
+            {(index + 1).toLocaleString("fa-IR")}. {STOREFRONT_LAYOUT_SECTION_LABELS[section]}
+          </span>
+        ))}
+      </div>
+      {hiddenItems.length ? (
+        <p className="mt-1 text-[9px] text-[#969387]">
+          مخفی در منو: {hiddenItems.map((item) => label(item)).join("، ")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseTheme?: ThemeSettings }) {
   const labels: Record<string, string> = {
     name: "نام فروشگاه",
@@ -534,6 +730,21 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
   const layoutEntries = Object.entries(layoutPatch).map(
     ([key, value]) => `${labels[key] ?? key}: ${formatValue(value)}`,
   );
+  const baseLayout = baseTheme?.layout ?? DEFAULT_THEME_SETTINGS.layout;
+  let previewLayout = baseLayout;
+  let layoutError = "";
+  if (layoutEntries.length) {
+    try {
+      previewLayout = mergeStorefrontLayout(
+        baseLayout,
+        assertStorefrontLayoutPatch(layoutPatch),
+      );
+    } catch (previewError) {
+      layoutError = previewError instanceof Error
+        ? previewError.message
+        : "پیش‌نویس چیدمان معتبر نیست.";
+    }
+  }
 
   return (
     <div className="mt-3 rounded-xl border border-white/[0.08] bg-[#111110] p-3 text-xs text-[#c5c1b6]">
@@ -571,6 +782,31 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
           </div>
         ) : null}
 
+        {layoutEntries.length ? (
+          <div className="rounded-lg bg-black/20 px-2 py-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="text-[10px] font-semibold text-[#e2c16d]">
+                پیش‌نمایش زندهٔ منو و چیدمان
+              </span>
+              <span className="text-[10px] text-[#969387]">
+                {layoutError
+                  ? `این پیش‌نویس هنوز معتبر نیست: ${layoutError}`
+                  : "با هر اصلاح، همین پیش‌نمایش به‌روز می‌شود؛ تا تأیید نهایی ذخیره نمی‌شود."}
+              </span>
+            </div>
+            <LayoutLivePreview
+              layout={previewLayout}
+              palette={palette}
+              storeName={
+                typeof proposal.tenant?.name === "string" && proposal.tenant.name.trim()
+                  ? proposal.tenant.name
+                  : baseTheme
+                    ? "فروشگاه"
+                    : "نام فروشگاه"
+              }
+            />
+          </div>
+        ) : null}
         {layoutEntries.length ? (
           <div className="rounded-lg bg-black/20 px-3 py-2 leading-5">
             <span className="font-semibold text-[#e2c16d]">چیدمان صفحه:</span>
