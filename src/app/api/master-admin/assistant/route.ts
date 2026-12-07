@@ -12,6 +12,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase";
 import {
   assertStorefrontLayoutPatch,
   DEFAULT_THEME_SETTINGS,
+  mergeStorefrontLayout,
   parseThemeSettings,
   STOREFRONT_COPY_FIELDS,
 } from "@/lib/theme-settings";
@@ -36,7 +37,7 @@ const templates = new Set([
 const capabilityLabels: Record<MasterAiCapability, string> = {
   tenant_settings: "اطلاعات پایه و تنظیمات نمایش فروشگاه",
   storefront_copy: "متن‌ها و عنوان‌های ویترین و منو",
-  theme: "رنگ‌ها، پوسته و چیدمان صفحهٔ فروشگاه",
+  theme: "رنگ‌ها، پوسته، چیدمان صفحه و منوهای فروشگاه",
   categories: "دسته‌بندی‌ها و موضوعات فروشگاه",
   products: "اطلاعات متنی، قیمت و دسته محصول",
 };
@@ -298,8 +299,9 @@ function buildSystemPrompt(
     "هر درخواست تغییردهنده را ابتدا به صورت پیش‌نویس ارائه کن. هیچ تغییری را خودت ذخیره نکن. برای داده‌های نامعلوم سؤال بپرس؛ قیمت، موجودی، مشخصات، اطلاعات مالک یا اطلاعات حقوقی را حدس نزن.",
     "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر پیش‌نویس قبلی وجود ندارد و کاربر فقط سؤال دارد، proposal را null بگذار.",
     "اگر پیش‌نویس فعلی ارائه شده و کاربر می‌خواهد آن را اصلاح کند، نسخهٔ کاملِ به‌روزشده را در proposal برگردان؛ تغییرهای قبلی را که کاربر نخواسته عوض شوند حفظ کن. اگر پاسخ تازه proposal ندارد، پیش‌نویس قبلی باید در رابط باقی بماند. پیش‌نویس موجود هنوز اعمال یا ذخیره نشده است.",
-    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلیدهای مجاز متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
+    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلیدهای مجاز متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
     "برای تغییر ساختار و چیدمان صفحه (ترتیب بخش‌ها، پنهان‌کردن بخش، سبک و ترتیب منوی همبرگری، تراز و اندازهٔ متن هیرو) فقط و فقط از فیلد theme.layout با همان مقادیر مجاز همان شکل استفاده کن. برای بازچینش، فهرست کامل sectionOrder را به ترتیب دلخواه بده. هرگز CSS، HTML، کلاس، فایل، کامپوننت یا کد نساز و ساختاری خارج از این فیلدها پیشنهاد نکن؛ چیدمان بخش‌های دیگر سایت خودکار حفظ می‌شود.",
+    "برای منوهای سایت (نام آیتم‌ها مثل «مقالات» یا «ریلز»، ترتیب، پنهان‌کردن و دکمهٔ منوی همبرگری) فقط از theme.layout.nav استفاده کن: تغییر نام با {\"items\":[{\"id\":\"articles\",\"label\":\"بلاگ\"}]}، پنهان‌کردن با {\"items\":[{\"id\":\"reels\",\"visible\":false}]}، بازگرداندن نام پیش‌فرض با \"label\":null، ترتیب دلخواه با {\"order\":[...]} و روشن‌کردن دایمی منوی همبرگری با {\"mobileMenu\":\"always\"} (حذف آن با \"never\"). آیتمی که ماژولش در فروشگاه فعال نیست نمایش داده نمی‌شود و آیتمی خارج از این فهرست مجاز وجود ندارد؛ پس چیزی خارج از آن پیشنهاد نکن.",
     "برای ساخت محصول جدید، نام و قیمت باید صریحاً معلوم باشد؛ اگر قیمت معلوم نیست پیشنهاد نده و سؤال کن. محصول جدید به‌طور پیش‌فرض پنهان می‌ماند تا مدیر تصمیم بگیرد نمایش داده شود.",
     "هرگز عملیات حذف، انتشار مقاله/ریلز، تغییر دامنه، مالک، اشتراک، KYC، کلیدهای AI یا داده‌های سفارش/مشتری پیشنهاد نکن. در درخواست ایجاد فروشگاه، کاربر را به فرم «افزودن فروشگاه» راهنمایی کن؛ داده‌های احراز هویت را از مدل درخواست نکن.",
     "کلید، شخصیت و پرامپت دستیار مستر مستقل از AI و پرامپت هر فروشگاه است. از ai_config، ai_custom_prompt، ai_providers یا تاریخچه مشتریان استفاده نکن.",
@@ -590,10 +592,10 @@ async function applyTenantChanges(tenantId: string, value: unknown) {
     const oldTheme = parseThemeSettings(row.theme_settings ?? DEFAULT_THEME_SETTINGS);
     const next = { ...oldTheme, ...themePatch } as Record<string, unknown>;
     if (themePatch.layout !== undefined) {
-      next.layout = {
-        ...oldTheme.layout,
-        ...assertStorefrontLayoutPatch(themePatch.layout),
-      };
+      next.layout = mergeStorefrontLayout(
+        oldTheme.layout,
+        assertStorefrontLayoutPatch(themePatch.layout),
+      );
     }
     if (themePatch.copy !== undefined) {
       if (!themePatch.copy || typeof themePatch.copy !== "object" || Array.isArray(themePatch.copy)) throw new Error("متن‌های پوسته معتبر نیستند.");

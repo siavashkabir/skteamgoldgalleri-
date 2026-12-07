@@ -81,6 +81,215 @@ export type StorefrontMobileMenuStyle =
 export type StorefrontHeroAlign = (typeof STOREFRONT_HERO_ALIGNMENTS)[number];
 export type StorefrontHeroSize = (typeof STOREFRONT_HERO_SIZES)[number];
 
+export const STOREFRONT_NAV_ITEMS = [
+  "categories",
+  "products",
+  "articles",
+  "reels",
+  "wishlist",
+  "customOrder",
+  "contact",
+  "cart",
+] as const;
+
+export type StorefrontNavItemId = (typeof STOREFRONT_NAV_ITEMS)[number];
+
+export const STOREFRONT_NAV_ITEM_LABELS: Record<StorefrontNavItemId, string> = {
+  categories: "دسته‌بندی‌ها",
+  products: "محصولات",
+  articles: "مقالات",
+  reels: "ریلز",
+  wishlist: "علاقه‌مندی‌ها",
+  customOrder: "سفارش اختصاصی",
+  contact: "تماس با ما",
+  cart: "سبد خرید",
+};
+
+export const STOREFRONT_NAV_MOBILE_MENUS = ["auto", "always", "never"] as const;
+export type StorefrontNavMobileMenu =
+  (typeof STOREFRONT_NAV_MOBILE_MENUS)[number];
+
+export const STOREFRONT_NAV_LABEL_MAX_LENGTH = 24;
+
+/** یک آیتم منوی سایت؛ `label: null` یعنی برچسب پیش‌فرض همان آیتم. */
+export type StorefrontNavItem = {
+  id: StorefrontNavItemId;
+  label: string | null;
+  visible: boolean;
+};
+
+export type StorefrontNavConfig = {
+  items: StorefrontNavItem[];
+  mobileMenu: StorefrontNavMobileMenu;
+};
+
+export type StorefrontNavPatch = {
+  mobileMenu?: StorefrontNavMobileMenu;
+  items?: Array<{
+    id: StorefrontNavItemId;
+    label?: string | null;
+    visible?: boolean;
+  }>;
+  order?: StorefrontNavItemId[];
+};
+
+const navItemIds = new Set<string>(STOREFRONT_NAV_ITEMS);
+
+export const DEFAULT_STOREFRONT_NAV_ITEMS: StorefrontNavItem[] =
+  STOREFRONT_NAV_ITEMS.map((id) => ({ id, label: null, visible: true }));
+
+function readNavLabel(value: unknown, strict: boolean): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") {
+    if (strict) throw new Error("برچسب آیتم منو باید متن باشد.");
+    return null;
+  }
+  const text = value.trim();
+  if (!text) return null;
+  if (
+    text.length > STOREFRONT_NAV_LABEL_MAX_LENGTH ||
+    /[<>\n\r]/.test(text)
+  ) {
+    if (strict) {
+      throw new Error(
+        `برچسب منو باید حداکثر ${STOREFRONT_NAV_LABEL_MAX_LENGTH} نویسه و بدون HTML باشد.`,
+      );
+    }
+    return null;
+  }
+  return text;
+}
+
+/** منوی ذخیره‌شده را کامل و ایمن می‌کند؛ هرگز خطا نمی‌دهد و آیتمی را حذف نمی‌کند. */
+export function parseStorefrontNav(value: unknown): StorefrontNavConfig {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return {
+        items: DEFAULT_STOREFRONT_NAV_ITEMS.map((item) => ({ ...item })),
+        mobileMenu: "auto",
+      };
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      items: DEFAULT_STOREFRONT_NAV_ITEMS.map((item) => ({ ...item })),
+      mobileMenu: "auto",
+    };
+  }
+  const data = parsed as Record<string, unknown>;
+  const items: StorefrontNavItem[] = [];
+  if (Array.isArray(data.items)) {
+    for (const raw of data.items) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const entry = raw as Record<string, unknown>;
+      if (typeof entry.id !== "string" || !navItemIds.has(entry.id)) continue;
+      const id = entry.id as StorefrontNavItemId;
+      if (items.some((item) => item.id === id)) continue;
+      items.push({
+        id,
+        label: readNavLabel(entry.label, false),
+        visible: entry.visible === undefined ? true : entry.visible !== false,
+      });
+    }
+  }
+  for (const id of STOREFRONT_NAV_ITEMS) {
+    if (!items.some((item) => item.id === id)) {
+      items.push({ id, label: null, visible: true });
+    }
+  }
+  return {
+    items,
+    mobileMenu: pickLayoutValue(
+      data.mobileMenu,
+      STOREFRONT_NAV_MOBILE_MENUS,
+      "auto",
+    ),
+  };
+}
+
+function assertStorefrontNavPatch(value: unknown): StorefrontNavPatch {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("تنظیم منو معتبر نیست.");
+  }
+  const data = value as Record<string, unknown>;
+  for (const key of Object.keys(data)) {
+    if (key !== "items" && key !== "order" && key !== "mobileMenu") {
+      throw new Error(`فیلد غیرمجاز در منو: ${key}`);
+    }
+  }
+  const patch: StorefrontNavPatch = {};
+  if (data.mobileMenu !== undefined) {
+    patch.mobileMenu = strictLayoutValue(
+      data.mobileMenu,
+      STOREFRONT_NAV_MOBILE_MENUS,
+      "وضعیت منوی موبایل",
+    );
+  }
+  if (data.items !== undefined) {
+    if (!Array.isArray(data.items) || !data.items.length || data.items.length > 20) {
+      throw new Error("فهرست آیتم‌های منو معتبر نیست.");
+    }
+    const items: NonNullable<StorefrontNavPatch["items"]> = [];
+    for (const raw of data.items) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new Error("آیتم منو معتبر نیست.");
+      }
+      const entry = raw as Record<string, unknown>;
+      for (const key of Object.keys(entry)) {
+        if (key !== "id" && key !== "label" && key !== "visible") {
+          throw new Error(`فیلد غیرمجاز در آیتم منو: ${key}`);
+        }
+      }
+      if (typeof entry.id !== "string" || !navItemIds.has(entry.id)) {
+        throw new Error(
+          `آیتم منوی «${String(entry.id)}» وجود ندارد؛ مقادیر مجاز: ${STOREFRONT_NAV_ITEMS.join("، ")}.`,
+        );
+      }
+      const id = entry.id as StorefrontNavItemId;
+      if (items.some((item) => item.id === id)) {
+        throw new Error(`آیتم منوی «${id}» تکراری است.`);
+      }
+      const item: NonNullable<StorefrontNavPatch["items"]>[number] = { id };
+      if (entry.label !== undefined) {
+        item.label = readNavLabel(entry.label, true);
+      }
+      if (entry.visible !== undefined) {
+        if (typeof entry.visible !== "boolean") {
+          throw new Error("وضعیت نمایش آیتم منو باید بله یا خیر باشد.");
+        }
+        item.visible = entry.visible;
+      }
+      items.push(item);
+    }
+    patch.items = items;
+  }
+  if (data.order !== undefined) {
+    if (!Array.isArray(data.order) || !data.order.length) {
+      throw new Error("ترتیب منو معتبر نیست.");
+    }
+    const order: StorefrontNavItemId[] = [];
+    for (const raw of data.order) {
+      if (typeof raw !== "string" || !navItemIds.has(raw)) {
+        throw new Error(
+          `آیتم «${String(raw)}» در ترتیب منو وجود ندارد؛ مقادیر مجاز: ${STOREFRONT_NAV_ITEMS.join("، ")}.`,
+        );
+      }
+      if (order.includes(raw as StorefrontNavItemId)) {
+        throw new Error(`آیتم «${raw}» در ترتیب منو تکراری است.`);
+      }
+      order.push(raw as StorefrontNavItemId);
+    }
+    patch.order = order;
+  }
+  if (!Object.keys(patch).length) {
+    throw new Error("هیچ تنظیم منویی در پیش‌نویس نیست.");
+  }
+  return patch;
+}
+
 /**
  * ساختار ظاهری ویترین فروشگاه.
  * این مدل فقط چیدمان را توصیف می‌کند و هیچ کد، HTML یا CSS سفارشی نمی‌پذیرد؛
@@ -95,6 +304,7 @@ export type StorefrontLayout = {
   mobileMenuColumns: 1 | 2;
   heroAlign: StorefrontHeroAlign;
   heroSize: StorefrontHeroSize;
+  nav: StorefrontNavConfig;
   sectionOrder: StorefrontLayoutSection[];
   hiddenSections: StorefrontLayoutSection[];
 };
@@ -107,9 +317,26 @@ export const DEFAULT_STOREFRONT_LAYOUT: StorefrontLayout = {
   mobileMenuColumns: 2,
   heroAlign: "start",
   heroSize: "md",
+  nav: {
+    items: DEFAULT_STOREFRONT_NAV_ITEMS.map((item) => ({ ...item })),
+    mobileMenu: "auto",
+  },
   sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS],
   hiddenSections: [],
 };
+
+/** چیدمان پیش‌فرض با آرایه‌های مستقل تا مقدار پیش‌فرض هرگز تغییر نکند. */
+function cloneDefaultLayout(): StorefrontLayout {
+  return {
+    ...DEFAULT_STOREFRONT_LAYOUT,
+    nav: {
+      items: DEFAULT_STOREFRONT_NAV_ITEMS.map((item) => ({ ...item })),
+      mobileMenu: DEFAULT_STOREFRONT_LAYOUT.nav.mobileMenu,
+    },
+    sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS],
+    hiddenSections: [],
+  };
+}
 
 const layoutSectionNames = new Set<string>(STOREFRONT_LAYOUT_SECTIONS);
 
@@ -121,6 +348,7 @@ const STOREFRONT_LAYOUT_KEYS = new Set<string>([
   "mobileMenuColumns",
   "heroAlign",
   "heroSize",
+  "nav",
   "sectionOrder",
   "hiddenSections",
 ]);
@@ -175,11 +403,11 @@ export function parseStorefrontLayout(value: unknown): StorefrontLayout {
     try {
       parsed = JSON.parse(value);
     } catch {
-      return { ...DEFAULT_STOREFRONT_LAYOUT, sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS] };
+      return cloneDefaultLayout();
     }
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ...DEFAULT_STOREFRONT_LAYOUT, sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS] };
+    return cloneDefaultLayout();
   }
   const data = parsed as Record<string, unknown>;
   const order = readSectionList(data.sectionOrder, {
@@ -229,6 +457,7 @@ export function parseStorefrontLayout(value: unknown): StorefrontLayout {
       STOREFRONT_HERO_SIZES,
       DEFAULT_STOREFRONT_LAYOUT.heroSize,
     ),
+    nav: parseStorefrontNav(data.nav),
     sectionOrder: order,
     hiddenSections,
   };
@@ -251,9 +480,13 @@ function strictLayoutValue<T extends string>(
  * اعتبارسنجی سخت‌گیرانهٔ پیشنهاد چیدمان (مثلاً از دستیار AI).
  * هر کلید یا مقدار ناشناخته با پیام فارسی رد می‌شود.
  */
+export type StorefrontLayoutPatch = Partial<Omit<StorefrontLayout, "nav">> & {
+  nav?: StorefrontNavPatch;
+};
+
 export function assertStorefrontLayoutPatch(
   value: unknown,
-): Partial<StorefrontLayout> {
+): StorefrontLayoutPatch {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("چیدمان پیشنهادی معتبر نیست.");
   }
@@ -263,7 +496,7 @@ export function assertStorefrontLayoutPatch(
       throw new Error(`فیلد غیرمجاز در چیدمان: ${key}`);
     }
   }
-  const patch: Partial<StorefrontLayout> = {};
+  const patch: StorefrontLayoutPatch = {};
   if (data.headerDensity !== undefined) {
     patch.headerDensity = strictLayoutValue(
       data.headerDensity,
@@ -311,6 +544,9 @@ export function assertStorefrontLayoutPatch(
       "اندازهٔ متن هیرو",
     );
   }
+  if (data.nav !== undefined) {
+    patch.nav = assertStorefrontNavPatch(data.nav);
+  }
   if (data.sectionOrder !== undefined) {
     const order = readSectionList(data.sectionOrder, {
       strict: true,
@@ -332,6 +568,48 @@ export function assertStorefrontLayoutPatch(
     throw new Error("هیچ تنظیم چیدمانی در پیش‌نویس نیست.");
   }
   return patch;
+}
+
+/**
+ * اعمال امن یک پیش‌نویس چیدمان روی چیدمان فعلی.
+ * آیتم‌هایی که در پیش‌نویس نیامده‌اند دست‌نخورده می‌مانند.
+ */
+export function mergeStorefrontLayout(
+  current: unknown,
+  patch: StorefrontLayoutPatch,
+): StorefrontLayout {
+  const base = parseStorefrontLayout(current);
+  const { nav, ...rest } = patch;
+  const next: StorefrontLayout = {
+    ...base,
+    ...rest,
+    nav: {
+      items: base.nav.items.map((item) => ({ ...item })),
+      mobileMenu: base.nav.mobileMenu,
+    },
+    sectionOrder: [...base.sectionOrder],
+    hiddenSections: [...base.hiddenSections],
+  };
+  if (!nav) return next;
+  if (nav.mobileMenu) {
+    next.nav.mobileMenu = nav.mobileMenu;
+  }
+  for (const entry of nav.items ?? []) {
+    const target = next.nav.items.find((item) => item.id === entry.id);
+    if (!target) continue;
+    if (entry.label !== undefined) target.label = entry.label;
+    if (entry.visible !== undefined) target.visible = entry.visible;
+  }
+  if (nav.order?.length) {
+    const ordered = nav.order
+      .map((id) => next.nav.items.find((item) => item.id === id))
+      .filter((item): item is StorefrontNavItem => Boolean(item));
+    for (const item of next.nav.items) {
+      if (!ordered.includes(item)) ordered.push(item);
+    }
+    next.nav.items = ordered;
+  }
+  return next;
 }
 
 export type ThemeSettings = {
@@ -367,11 +645,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   bgOpacity: 45,
   glassEffect: "strong",
   copy: {},
-  layout: {
-    ...DEFAULT_STOREFRONT_LAYOUT,
-    sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS],
-    hiddenSections: [],
-  },
+  layout: cloneDefaultLayout(),
 };
 
 const hexColorPattern = /^#[\da-f]{6}$/i;

@@ -9,6 +9,12 @@ import { useRouter } from "next/navigation";
 import type { StorefrontCategory, StorefrontStore } from "@/lib/storefront-types";
 import { categoryFilterValue } from "@/lib/category-filters";
 import { tenantHref } from "@/lib/tenant-href";
+import {
+  parseStorefrontLayout,
+  STOREFRONT_NAV_ITEM_LABELS,
+  type StorefrontNavItem,
+  type StorefrontNavItemId,
+} from "@/lib/theme-settings";
 
 export default function StorefrontHeader({
   store,
@@ -26,7 +32,7 @@ export default function StorefrontHeader({
     store.enabledModules.includes("corporate");
   const hasEcommerce =
     store.enabledModules.includes("ecommerce") && !isCorporate;
-  const layout = store.themeSettings.layout;
+  const layout = parseStorefrontLayout(store.themeSettings?.layout);
   const compactHeader = layout.headerDensity === "compact";
   const headerJustify =
     layout.menuAlign === "start"
@@ -44,6 +50,48 @@ export default function StorefrontHeader({
     layout.mobileMenuStyle === "grid" && layout.mobileMenuColumns === 2
       ? "col-span-2"
       : "";
+  const navAvailability: Record<StorefrontNavItemId, boolean> = {
+    categories: hasEcommerce && categories.length > 0,
+    products: hasEcommerce,
+    articles: store.enabledModules.includes("articles"),
+    reels: store.enabledModules.includes("reels"),
+    wishlist: hasEcommerce,
+    customOrder: store.enabledModules.includes("gallery"),
+    contact: store.enabledModules.includes("contact"),
+    cart: hasEcommerce,
+  };
+  const visibleNavItems = layout.nav.items.filter(
+    (item) => item.visible && navAvailability[item.id],
+  );
+  const navLabel = (item: StorefrontNavItem) =>
+    item.label ?? STOREFRONT_NAV_ITEM_LABELS[item.id];
+  const contentBarItems = visibleNavItems.filter(
+    (item) => item.id === "articles" || item.id === "reels",
+  );
+  const hasMobileMenu =
+    layout.nav.mobileMenu === "always" ||
+    (layout.nav.mobileMenu === "auto" &&
+      visibleNavItems.some((item) => item.id !== "cart" && item.id !== "wishlist"));
+  const navHref = (id: StorefrontNavItemId) => {
+    switch (id) {
+      case "categories":
+        return `${tenantHref(store, "/")}#products`;
+      case "products":
+        return tenantHref(store, "/#products");
+      case "articles":
+        return tenantHref(store, "/articles");
+      case "reels":
+        return tenantHref(store, "/reels");
+      case "wishlist":
+        return "/wishlist";
+      case "customOrder":
+        return tenantHref(store, "/custom-order");
+      case "contact":
+        return tenantHref(store, "/contact");
+      default:
+        return "/cart";
+    }
+  };
 
   return (
     <header
@@ -124,68 +172,82 @@ export default function StorefrontHeader({
               G
             </button>
           </form>
-          {hasEcommerce && categories.length ? (
-            <details className="relative hidden sm:block">
-              <summary className="cursor-pointer list-none text-sm text-[var(--color-muted)] hover:text-[var(--color-primary)]">
-                دسته‌بندی‌ها
-              </summary>
-              <div className="absolute right-0 top-full z-40 mt-4 max-h-[70vh] min-w-56 overflow-y-auto rounded-xl border border-[var(--color-border)]/10 bg-[var(--color-surface)] p-3 shadow-xl">
-                <CategoryTree categories={categories} parentId={null} store={store} />
-              </div>
-            </details>
-          ) : null}
-          {hasEcommerce ? <Link
-            className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] sm:inline-flex"
-            href={tenantHref(store, "/#products")}
-          >
-            محصولات
-          </Link> : null}
-          {store.enabledModules.includes("articles") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
-            href={tenantHref(store, "/articles")}
-          >
-            <BookIcon />
-            مقالات
-          </Link> : null}
-          {store.enabledModules.includes("reels") ? <Link
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
-            href={tenantHref(store, "/reels")}
-          >
-            <VideoIcon />
-            ریلز
-          </Link> : null}
-          {hasEcommerce ? <Link
-            aria-label="علاقه‌مندی‌ها"
-            className="flex items-center rounded-xl border border-[var(--color-border)]/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
-            href="/wishlist"
-          >
-            ♡
-          </Link> : null}
-          {store.enabledModules.includes("gallery") ? <Link
-            className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] sm:inline-flex"
-            href={tenantHref(store, "/custom-order")}
-          >
-            سفارش اختصاصی
-          </Link> : null}
-          {store.enabledModules.includes("contact") ? <Link
-            className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] lg:inline-flex"
-            href={tenantHref(store, "/contact")}
-          >
-            تماس با ما
-          </Link> : null}
-          {hasEcommerce ? <Link
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-border)]/[0.09] px-3 py-2.5 text-sm text-[var(--color-text)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] sm:px-4"
-            href="/cart"
-          >
-            <CartIcon />
-            <span className="hidden sm:inline">سبد خرید</span>
-            <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-bg)]">
-              {itemCount.toLocaleString("fa-IR")}
-            </span>
-          </Link> : null}
-          {(store.enabledModules.includes("articles") ||
-            store.enabledModules.includes("reels") ||
-            (hasEcommerce && categories.length > 0)) ? (
+          {visibleNavItems.map((item) =>
+            item.id === "categories" ? (
+              <details className="relative hidden sm:block" key={item.id}>
+                <summary className="cursor-pointer list-none text-sm text-[var(--color-muted)] hover:text-[var(--color-primary)]">
+                  {navLabel(item)}
+                </summary>
+                <div className="absolute right-0 top-full z-40 mt-4 max-h-[70vh] min-w-56 overflow-y-auto rounded-xl border border-[var(--color-border)]/10 bg-[var(--color-surface)] p-3 shadow-xl">
+                  <CategoryTree categories={categories} parentId={null} store={store} />
+                </div>
+              </details>
+            ) : item.id === "products" ? (
+              <Link
+                className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] sm:inline-flex"
+                href={tenantHref(store, "/#products")}
+                key={item.id}
+              >
+                {navLabel(item)}
+              </Link>
+            ) : item.id === "articles" ? (
+              <Link
+                className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
+                href={tenantHref(store, "/articles")}
+                key={item.id}
+              >
+                <BookIcon />
+                {navLabel(item)}
+              </Link>
+            ) : item.id === "reels" ? (
+              <Link
+                className="hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)] lg:inline-flex"
+                href={tenantHref(store, "/reels")}
+                key={item.id}
+              >
+                <VideoIcon />
+                {navLabel(item)}
+              </Link>
+            ) : item.id === "wishlist" ? (
+              <Link
+                aria-label={navLabel(item)}
+                className="flex items-center rounded-xl border border-[var(--color-border)]/[0.09] px-3 py-2.5 text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 sm:inline-flex"
+                href="/wishlist"
+                key={item.id}
+              >
+                ♡
+              </Link>
+            ) : item.id === "customOrder" ? (
+              <Link
+                className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] sm:inline-flex"
+                href={tenantHref(store, "/custom-order")}
+                key={item.id}
+              >
+                {navLabel(item)}
+              </Link>
+            ) : item.id === "contact" ? (
+              <Link
+                className="hidden text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)] lg:inline-flex"
+                href={tenantHref(store, "/contact")}
+                key={item.id}
+              >
+                {navLabel(item)}
+              </Link>
+            ) : (
+              <Link
+                className="flex items-center gap-2 rounded-xl border border-[var(--color-border)]/[0.09] px-3 py-2.5 text-sm text-[var(--color-text)] transition hover:border-[var(--color-primary)]/40 hover:text-[var(--color-primary)] sm:px-4"
+                href="/cart"
+                key={item.id}
+              >
+                <CartIcon />
+                <span className="hidden sm:inline">{navLabel(item)}</span>
+                <span className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-bg)]">
+                  {itemCount.toLocaleString("fa-IR")}
+                </span>
+              </Link>
+            ),
+          )}
+          {hasMobileMenu ? (
             <button
               aria-expanded={mobileMenuOpen}
               aria-label="باز کردن منوی فروشگاه"
@@ -204,84 +266,60 @@ export default function StorefrontHeader({
           </Link>
         </nav>
       </div>
-      {mobileMenuOpen ? (
+      {mobileMenuOpen && hasMobileMenu ? (
         <nav
           aria-label="منوی موبایل فروشگاه"
           className="border-t border-[var(--color-border)]/[0.07] bg-[var(--color-bg)] px-5 py-3 md:hidden"
         >
           <div className={`mx-auto max-w-7xl gap-2 ${mobileMenuClassName}`}>
-            {hasEcommerce ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
-                href={tenantHref(store, "/#products")}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <GridIcon />
-                محصولات
-              </Link>
-            ) : null}
-            {store.enabledModules.includes("articles") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
-                href={tenantHref(store, "/articles")}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <BookIcon />
-                مقالات
-              </Link>
-            ) : null}
-            {store.enabledModules.includes("reels") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
-                href={tenantHref(store, "/reels")}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <VideoIcon />
-                ریلز
-              </Link>
-            ) : null}
-            {store.enabledModules.includes("contact") ? (
-              <Link
-                className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
-                href={tenantHref(store, "/contact")}
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                تماس با ما
-              </Link>
-            ) : null}
-            {hasEcommerce && categories.length ? (
-              <div className={`${mobileCategoriesSpan} rounded-xl border border-[var(--color-border)]/[0.08] p-2`}>
-                <p className="px-3 py-2 text-xs font-semibold text-[var(--color-muted)]">دسته‌بندی‌ها</p>
-                <CategoryTree categories={categories} parentId={null} store={store} />
-              </div>
-            ) : null}
+            {visibleNavItems.map((item) =>
+              item.id === "categories" ? (
+                <div
+                  className={`${mobileCategoriesSpan} rounded-xl border border-[var(--color-border)]/[0.08] p-2`}
+                  key={item.id}
+                >
+                  <p className="px-3 py-2 text-xs font-semibold text-[var(--color-muted)]">
+                    {navLabel(item)}
+                  </p>
+                  <CategoryTree categories={categories} parentId={null} store={store} />
+                </div>
+              ) : (
+                <Link
+                  className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
+                  href={navHref(item.id)}
+                  key={item.id}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <NavItemIcon id={item.id} />
+                  {navLabel(item)}
+                </Link>
+              ),
+            )}
+            <Link
+              className="flex items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-3 py-3 text-sm font-semibold text-[var(--color-bg)]"
+              href="/login"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              ورود / حساب
+            </Link>
           </div>
         </nav>
       ) : null}
-      {store.enabledModules.includes("articles") ||
-      store.enabledModules.includes("reels") ? (
+      {contentBarItems.length ? (
         <nav
           aria-label="منوی محتوایی"
           className="flex items-center justify-center gap-2 border-t border-[var(--color-border)]/[0.06] px-4 py-2 lg:hidden"
         >
-          {store.enabledModules.includes("articles") ? (
+          {contentBarItems.map((item) => (
             <Link
               className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)]"
-              href={tenantHref(store, "/articles")}
+              href={navHref(item.id)}
+              key={item.id}
             >
-              <BookIcon />
-              مقالات
+              <NavItemIcon id={item.id} />
+              {navLabel(item)}
             </Link>
-          ) : null}
-          {store.enabledModules.includes("reels") ? (
-            <Link
-              className="flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]/[0.05] hover:text-[var(--color-primary)]"
-              href={tenantHref(store, "/reels")}
-            >
-              <VideoIcon />
-              ریلز
-            </Link>
-          ) : null}
+          ))}
         </nav>
       ) : null}
       {store.show_header_widget !== false &&
@@ -294,6 +332,21 @@ export default function StorefrontHeader({
       ) : null}
     </header>
   );
+}
+
+function NavItemIcon({ id }: { id: StorefrontNavItemId }) {
+  switch (id) {
+    case "products":
+      return <GridIcon />;
+    case "articles":
+      return <BookIcon />;
+    case "reels":
+      return <VideoIcon />;
+    case "cart":
+      return <CartIcon />;
+    default:
+      return null;
+  }
 }
 
 function CategoryTree({
