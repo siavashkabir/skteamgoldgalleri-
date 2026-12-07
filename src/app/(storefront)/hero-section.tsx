@@ -79,6 +79,8 @@ export type HeroSectionProps = {
   ctaLabel: string;
   imageUrl?: string | null;
   imageAlt?: string;
+  align?: "start" | "center" | "end";
+  size?: "sm" | "md" | "lg";
 };
 
 export default function HeroSection({
@@ -91,7 +93,23 @@ export default function HeroSection({
   ctaLabel,
   imageUrl,
   imageAlt = "",
+  align = "start",
+  size = "md",
 }: HeroSectionProps) {
+  const alignClassName =
+    align === "center"
+      ? "mx-auto text-center"
+      : align === "end"
+        ? "ms-auto text-end"
+        : "";
+  const descriptionAlignClassName =
+    align === "center" ? "mx-auto" : align === "end" ? "ms-auto" : "";
+  const titleSizeClassName =
+    size === "sm"
+      ? "text-3xl sm:text-4xl lg:text-5xl"
+      : size === "lg"
+        ? "text-4xl sm:text-6xl lg:text-7xl"
+        : "text-4xl sm:text-5xl lg:text-6xl";
   const ref = useRef<HTMLElement>(null);
   const reduceMotion = useReducedMotion();
   const scene = SCENES[heroStyle];
@@ -161,7 +179,7 @@ export default function HeroSection({
         className="mx-auto grid min-h-[440px] max-w-7xl items-center gap-10 px-5 py-16 sm:px-8 md:grid-cols-[1.15fr_0.85fr] md:py-20 lg:min-h-[520px]"
         style={{ y: reduceMotion ? 0 : contentY }}
       >
-        <div className="max-w-2xl">
+        <div className={`max-w-2xl ${alignClassName}`}>
           <motion.p
             className="mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/[0.07] px-4 py-2 text-xs font-medium text-[var(--color-primary)] backdrop-blur"
             {...fadeUp(0)}
@@ -170,14 +188,14 @@ export default function HeroSection({
             {badge}
           </motion.p>
           <motion.h1
-            className="text-4xl font-semibold leading-[1.5] tracking-tight text-[var(--color-text)] sm:text-5xl lg:text-6xl"
+            className={`${titleSizeClassName} font-semibold leading-[1.5] tracking-tight text-[var(--color-text)]`}
             {...fadeUp(0.1)}
           >
             {title}
             <span className="mt-1 block text-[var(--color-primary)]">{subtitle}</span>
           </motion.h1>
           <motion.p
-            className="mt-5 max-w-xl text-sm leading-8 text-[var(--color-text)]/65 sm:text-base"
+            className={`mt-5 max-w-xl ${descriptionAlignClassName} text-sm leading-8 text-[var(--color-text)]/65 sm:text-base`}
             {...fadeUp(0.2)}
           >
             {description}

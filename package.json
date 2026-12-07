@@ -10,6 +10,7 @@
     "deploy": "npx opennextjs-cloudflare build && npx opennextjs-cloudflare deploy",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test tests/*.test.mjs",
     "db:init": "node --env-file=.env.local scripts/init-db.mjs",
     "db:migrate-theme": "node --env-file=.env.local scripts/migrate-theme-settings.mjs",
     "db:migrate-master-admin": "node --env-file=.env.local scripts/migrate-master-admin.mjs",

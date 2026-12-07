@@ -483,6 +483,16 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
     businessType: "نوع کسب‌وکار",
     templateId: "قالب",
     theme: "رنگ و پوسته",
+    layout: "چیدمان صفحه",
+    headerDensity: "تراکم هدر",
+    headerSticky: "هدر چسبان",
+    menuAlign: "تراز منو",
+    mobileMenuStyle: "سبک منوی موبایل",
+    mobileMenuColumns: "ستون‌های منوی موبایل",
+    heroAlign: "تراز متن هیرو",
+    heroSize: "اندازهٔ متن هیرو",
+    sectionOrder: "ترتیب بخش‌ها",
+    hiddenSections: "بخش‌های پنهان",
     primary: "رنگ اصلی",
     background: "پس‌زمینه",
     text: "متن",
@@ -512,11 +522,25 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
     muted: color("muted"), border: color("border"),
   };
   const themeChange = Object.keys(themePatch).length > 0;
+  const rawLayout = themePatch.layout;
+  const layoutPatch =
+    rawLayout && typeof rawLayout === "object" && !Array.isArray(rawLayout)
+      ? (rawLayout as Record<string, unknown>)
+      : {};
+  const layoutEntries = Object.entries(layoutPatch).map(
+    ([key, value]) => `${labels[key] ?? key}: ${formatValue(value)}`,
+  );
 
   return (
     <div className="mt-3 rounded-xl border border-white/[0.08] bg-[#111110] p-3 text-xs text-[#c5c1b6]">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="font-medium text-[#e2c16d]">{themeChange ? "پیش‌نمایش دیداری رنگ‌های پیشنهادی" : "خلاصهٔ تغییرهای پیشنهادی"}</p>
+        <p className="font-medium text-[#e2c16d]">
+          {themeChange
+            ? layoutEntries.length
+              ? "پیش‌نمایش رنگ و چیدمان پیشنهادی"
+              : "پیش‌نمایش دیداری رنگ‌های پیشنهادی"
+            : "خلاصهٔ تغییرهای پیشنهادی"}
+        </p>
         <button className="shrink-0 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-[#c5c1b6] hover:bg-white/[0.05]" onClick={() => {
           void navigator.clipboard.writeText(JSON.stringify(proposal, null, 2)).then(() => setCopied(true)).catch(() => setCopied(false));
         }} type="button">{copied ? "کپی شد" : "کپی جزئیات"}</button>
@@ -543,6 +567,16 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
           </div>
         ) : null}
 
+        {layoutEntries.length ? (
+          <div className="rounded-lg bg-black/20 px-3 py-2 leading-5">
+            <span className="font-semibold text-[#e2c16d]">چیدمان صفحه:</span>
+            <ul className="mt-1 list-disc space-y-0.5 pr-4">
+              {layoutEntries.map((entry) => (
+                <li key={entry}>{entry}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {Object.entries(proposal.tenant ?? {}).filter(([key]) => key !== "theme").map(([key, value]) => (
           <div className="max-h-24 overflow-y-auto break-words rounded-lg bg-black/20 px-3 py-2 leading-5" key={key}>
             <span className="font-semibold text-[#e2c16d]">{labels[key] ?? key}:</span> {formatValue(value)}

@@ -8,7 +8,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/supabase";
 import { setImpersonatedTenant, clearImpersonatedTenant } from "@/lib/admin-impersonation";
 import {
+  DEFAULT_STOREFRONT_LAYOUT,
+  DEFAULT_THEME_SETTINGS,
   isThemeColor,
+  parseThemeSettings,
   type ThemeSettings,
 } from "@/lib/theme-settings";
 import {
@@ -859,6 +862,21 @@ async function readThemeSettings(
   ) {
     return { theme: null };
   }
+  let layout = DEFAULT_STOREFRONT_LAYOUT;
+  const layoutTenantId = typeof tenantId === "string" ? tenantId.trim() : "";
+  if (layoutTenantId) {
+    try {
+      const currentTheme = await db.execute({
+        sql: "SELECT theme_settings FROM tenants WHERE id = ? LIMIT 1",
+        args: [layoutTenantId],
+      });
+      layout = parseThemeSettings(
+        currentTheme.rows[0]?.theme_settings ?? DEFAULT_THEME_SETTINGS,
+      ).layout;
+    } catch {
+      layout = DEFAULT_STOREFRONT_LAYOUT;
+    }
+  }
   let bgImageUrl = existingImage || null;
   if (formData.get("theme_bg_image_clear") === "on") {
     bgImageUrl = null;
@@ -922,6 +940,7 @@ async function readThemeSettings(
           ]),
         ),
       ),
+      layout,
     },
   };
 }

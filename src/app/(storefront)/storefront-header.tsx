@@ -26,18 +26,47 @@ export default function StorefrontHeader({
     store.enabledModules.includes("corporate");
   const hasEcommerce =
     store.enabledModules.includes("ecommerce") && !isCorporate;
+  const layout = store.themeSettings.layout;
+  const compactHeader = layout.headerDensity === "compact";
+  const headerJustify =
+    layout.menuAlign === "start"
+      ? "justify-start gap-6"
+      : layout.menuAlign === "center"
+        ? "justify-center gap-6"
+        : "justify-between";
+  const mobileMenuClassName =
+    layout.mobileMenuStyle === "list"
+      ? "flex flex-col"
+      : layout.mobileMenuColumns === 1
+        ? "grid grid-cols-1"
+        : "grid grid-cols-2";
+  const mobileCategoriesSpan =
+    layout.mobileMenuStyle === "grid" && layout.mobileMenuColumns === 2
+      ? "col-span-2"
+      : "";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-bg)]/95 backdrop-blur-xl">
-      <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+    <header
+      className={`${layout.headerSticky ? "sticky top-0" : "relative"} z-30 border-b border-[var(--color-border)] bg-[var(--color-bg)]/95 backdrop-blur-xl`}
+    >
+      <div className={`mx-auto flex ${compactHeader ? "h-16" : "h-[76px]"} max-w-7xl items-center ${headerJustify} gap-4 px-5 sm:px-8`}>
         <Link
           className="flex min-w-0 items-center gap-3"
           href={tenantHref(store, "/")}
         >
           {store.logoUrl ? (
-            <Image alt="" className="h-11 w-11 rounded-xl object-cover" height={44} src={store.logoUrl} unoptimized width={44} />
+            <Image
+              alt=""
+              className={`${compactHeader ? "h-9 w-9" : "h-11 w-11"} rounded-xl object-cover`}
+              height={compactHeader ? 36 : 44}
+              src={store.logoUrl}
+              unoptimized
+              width={compactHeader ? 36 : 44}
+            />
           ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/[0.09] text-xl font-semibold text-[var(--color-primary)]">
+            <span
+              className={`flex ${compactHeader ? "h-9 w-9 text-lg" : "h-11 w-11 text-xl"} shrink-0 items-center justify-center rounded-2xl border border-[var(--color-primary)]/30 bg-[var(--color-primary)]/[0.09] font-semibold text-[var(--color-primary)]`}
+            >
               ت
             </span>
           )}
@@ -45,14 +74,16 @@ export default function StorefrontHeader({
             <span className="block truncate text-sm font-semibold text-[var(--color-text)] sm:text-base">
               {store.name}
             </span>
-            <span className="mt-0.5 block text-[9px] tracking-[0.12em] text-[var(--color-muted)]">
-              {store.businessType ||
-                (store.templateId === "medical"
-                  ? "سلامت و درمان"
-                  : store.templateId === "tourism"
-                    ? "سفر و گردشگری"
-                    : "معرفی کسب‌وکار")}
-            </span>
+            {compactHeader ? null : (
+              <span className="mt-0.5 block text-[9px] tracking-[0.12em] text-[var(--color-muted)]">
+                {store.businessType ||
+                  (store.templateId === "medical"
+                    ? "سلامت و درمان"
+                    : store.templateId === "tourism"
+                      ? "سفر و گردشگری"
+                      : "معرفی کسب‌وکار")}
+              </span>
+            )}
           </span>
         </Link>
 
@@ -178,7 +209,7 @@ export default function StorefrontHeader({
           aria-label="منوی موبایل فروشگاه"
           className="border-t border-[var(--color-border)]/[0.07] bg-[var(--color-bg)] px-5 py-3 md:hidden"
         >
-          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-2">
+          <div className={`mx-auto max-w-7xl gap-2 ${mobileMenuClassName}`}>
             {hasEcommerce ? (
               <Link
                 className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm text-[var(--color-muted)]"
@@ -219,7 +250,7 @@ export default function StorefrontHeader({
               </Link>
             ) : null}
             {hasEcommerce && categories.length ? (
-              <div className="col-span-2 rounded-xl border border-[var(--color-border)]/[0.08] p-2">
+              <div className={`${mobileCategoriesSpan} rounded-xl border border-[var(--color-border)]/[0.08] p-2`}>
                 <p className="px-3 py-2 text-xs font-semibold text-[var(--color-muted)]">دسته‌بندی‌ها</p>
                 <CategoryTree categories={categories} parentId={null} store={store} />
               </div>

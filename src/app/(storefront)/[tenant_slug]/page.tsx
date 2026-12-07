@@ -19,6 +19,7 @@ import HeroSection from "../hero-section";
 import { getTerminology } from "@/config/terminology";
 import { storefrontCopyValue } from "@/lib/storefront-copy";
 import { tenantHref } from "@/lib/tenant-href";
+import type { StorefrontLayoutSection } from "@/lib/theme-settings";
 import BookingForm from "./booking-form";
 
 
@@ -72,6 +73,11 @@ async function StorefrontContent({
     store.enabledModules.includes("tourism");
   const hasGallery = store.enabledModules.includes("gallery");
   const hasGold = store.enabledModules.includes("gold_prices");
+  const storefrontLayout = store.themeSettings.layout;
+  const sectionOrder = (section: StorefrontLayoutSection) =>
+    storefrontLayout.sectionOrder.indexOf(section);
+  const sectionVisible = (section: StorefrontLayoutSection) =>
+    !storefrontLayout.hiddenSections.includes(section);
   const t = getTerminology(store.businessType, undefined, {
     allProducts: store.themeSettings.copy.allProducts,
     featuredProducts: store.themeSettings.copy.featuredProducts,
@@ -125,7 +131,8 @@ async function StorefrontContent({
       : "خدمات و اطلاعات کسب‌وکار ما را در همین صفحه ببینید و با ما در تماس باشید.");
 
   return (
-    <div>
+    <div className="flex flex-col">
+      <div style={{ order: sectionOrder("hero") }}>
       <HeroSection
         badge={heroBadge}
         ctaHref={
@@ -154,12 +161,22 @@ async function StorefrontContent({
         imageUrl={store.themeSettings.bgImageUrl ?? null}
         subtitle={heroSubtitle}
         title={store.heroTitle || store.name}
+        align={storefrontLayout.heroAlign}
+        size={storefrontLayout.heroSize}
       />
+      </div>
 
-      {hasEcommerce ? <TrustBadges copy={store.themeSettings.copy} /> : null}
+      {hasEcommerce && sectionVisible("trust") ? (
+        <div style={{ order: sectionOrder("trust") }}>
+          <TrustBadges copy={store.themeSettings.copy} />
+        </div>
+      ) : null}
 
-      {hasGold ? (
-        <section className="mx-auto grid max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]">
+      {hasGold && sectionVisible("goldPrices") ? (
+        <section
+          className="mx-auto grid max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]"
+          style={{ order: sectionOrder("goldPrices") }}
+        >
           <PriceTrends
             chartColor={store.chart_color ?? undefined}
             chartType={store.chart_type ?? undefined}
@@ -169,9 +186,10 @@ async function StorefrontContent({
         </section>
       ) : null}
 
-      {hasEcommerce ? <section
+      {hasEcommerce && sectionVisible("products") ? <section
         className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16"
         id="products"
+        style={{ order: sectionOrder("products") }}
       >
         <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
@@ -199,8 +217,12 @@ async function StorefrontContent({
         />
       </section> : null}
 
-      {hasGallery ? (
-        <section className="mx-auto max-w-7xl px-5 py-12 sm:px-8" id="gallery">
+      {hasGallery && sectionVisible("gallery") ? (
+        <section
+          className="mx-auto max-w-7xl px-5 py-12 sm:px-8"
+          id="gallery"
+          style={{ order: sectionOrder("gallery") }}
+        >
           <h2 className="mb-6 text-2xl font-semibold">گالری تصاویر</h2>
           {galleryImages.length ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -224,8 +246,12 @@ async function StorefrontContent({
         </section>
       ) : null}
 
-      {hasBooking ? (
-        <section className="border-y border-[var(--color-border)]/[0.07] bg-[var(--color-surface)]" id="booking">
+      {hasBooking && sectionVisible("booking") ? (
+        <section
+          className="border-y border-[var(--color-border)]/[0.07] bg-[var(--color-surface)]"
+          id="booking"
+          style={{ order: sectionOrder("booking") }}
+        >
           <div className="mx-auto max-w-4xl px-5 py-12 sm:px-8">
             <h2 className="text-2xl font-semibold">
               {store.templateId === "medical" ? "درخواست نوبت" : store.templateId === "tourism" ? "درخواست مشاوره سفر" : "ثبت درخواست"}
@@ -238,7 +264,10 @@ async function StorefrontContent({
         </section>
       ) : null}
 
-      {hasEcommerce ? <section className="border-y border-[var(--color-border)]/[0.05] bg-[var(--color-surface)]">
+      {hasEcommerce && sectionVisible("quality") ? <section
+        className="border-y border-[var(--color-border)]/[0.05] bg-[var(--color-surface)]"
+        style={{ order: sectionOrder("quality") }}
+      >
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 sm:px-8 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="font-semibold text-[var(--color-text)]">

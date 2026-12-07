@@ -41,6 +41,299 @@ export function storefrontCopyValue(
   return copy?.[key] || fallback;
 }
 
+export const STOREFRONT_LAYOUT_SECTIONS = [
+  "hero",
+  "trust",
+  "goldPrices",
+  "products",
+  "gallery",
+  "booking",
+  "quality",
+] as const;
+
+export type StorefrontLayoutSection =
+  (typeof STOREFRONT_LAYOUT_SECTIONS)[number];
+
+export const STOREFRONT_LAYOUT_SECTION_LABELS: Record<
+  StorefrontLayoutSection,
+  string
+> = {
+  hero: "بخش معرفی (هیرو)",
+  trust: "نوار مزیت‌های فروشگاه",
+  goldPrices: "نمودار و ماشین‌حساب قیمت طلا",
+  products: "بخش محصولات",
+  gallery: "گالری تصاویر",
+  booking: "فرم رزرو و نوبت",
+  quality: "نوار کیفیت و سبد خرید",
+};
+
+export const STOREFRONT_HEADER_DENSITIES = ["comfortable", "compact"] as const;
+export const STOREFRONT_MENU_ALIGNMENTS = ["start", "center", "end"] as const;
+export const STOREFRONT_MOBILE_MENU_STYLES = ["grid", "list"] as const;
+export const STOREFRONT_HERO_ALIGNMENTS = ["start", "center", "end"] as const;
+export const STOREFRONT_HERO_SIZES = ["sm", "md", "lg"] as const;
+
+export type StorefrontHeaderDensity =
+  (typeof STOREFRONT_HEADER_DENSITIES)[number];
+export type StorefrontMenuAlign = (typeof STOREFRONT_MENU_ALIGNMENTS)[number];
+export type StorefrontMobileMenuStyle =
+  (typeof STOREFRONT_MOBILE_MENU_STYLES)[number];
+export type StorefrontHeroAlign = (typeof STOREFRONT_HERO_ALIGNMENTS)[number];
+export type StorefrontHeroSize = (typeof STOREFRONT_HERO_SIZES)[number];
+
+/**
+ * ساختار ظاهری ویترین فروشگاه.
+ * این مدل فقط چیدمان را توصیف می‌کند و هیچ کد، HTML یا CSS سفارشی نمی‌پذیرد؛
+ * بنابراین دستیار هوش مصنوعی می‌تواند ساختار صفحه را تغییر دهد بدون آنکه
+ * بخش‌های دیگر یا امنیت سایت به هم بریزد.
+ */
+export type StorefrontLayout = {
+  headerDensity: StorefrontHeaderDensity;
+  headerSticky: boolean;
+  menuAlign: StorefrontMenuAlign;
+  mobileMenuStyle: StorefrontMobileMenuStyle;
+  mobileMenuColumns: 1 | 2;
+  heroAlign: StorefrontHeroAlign;
+  heroSize: StorefrontHeroSize;
+  sectionOrder: StorefrontLayoutSection[];
+  hiddenSections: StorefrontLayoutSection[];
+};
+
+export const DEFAULT_STOREFRONT_LAYOUT: StorefrontLayout = {
+  headerDensity: "comfortable",
+  headerSticky: true,
+  menuAlign: "end",
+  mobileMenuStyle: "grid",
+  mobileMenuColumns: 2,
+  heroAlign: "start",
+  heroSize: "md",
+  sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS],
+  hiddenSections: [],
+};
+
+const layoutSectionNames = new Set<string>(STOREFRONT_LAYOUT_SECTIONS);
+
+const STOREFRONT_LAYOUT_KEYS = new Set<string>([
+  "headerDensity",
+  "headerSticky",
+  "menuAlign",
+  "mobileMenuStyle",
+  "mobileMenuColumns",
+  "heroAlign",
+  "heroSize",
+  "sectionOrder",
+  "hiddenSections",
+]);
+
+function pickLayoutValue<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+function readSectionList(
+  value: unknown,
+  options: { strict: boolean; label: string; dedupe?: boolean },
+): StorefrontLayoutSection[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    if (options.strict) {
+      throw new Error(`فهرست ${options.label} معتبر نیست.`);
+    }
+    return [];
+  }
+  const result: StorefrontLayoutSection[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !layoutSectionNames.has(item)) {
+      if (options.strict) {
+        throw new Error(
+          `بخش «${String(item)}» در ${options.label} وجود ندارد؛ مقادیر مجاز: ${STOREFRONT_LAYOUT_SECTIONS.join("، ")}.`,
+        );
+      }
+      continue;
+    }
+    const section = item as StorefrontLayoutSection;
+    if (result.includes(section)) {
+      if (options.strict && !options.dedupe) {
+        throw new Error(`بخش «${section}» در ${options.label} تکراری است.`);
+      }
+      continue;
+    }
+    result.push(section);
+  }
+  return result;
+}
+
+/** چیدمان ذخیره‌شده را به یک ساختار کامل و ایمن تبدیل می‌کند؛ هرگز خطا نمی‌دهد. */
+export function parseStorefrontLayout(value: unknown): StorefrontLayout {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return { ...DEFAULT_STOREFRONT_LAYOUT, sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS] };
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ...DEFAULT_STOREFRONT_LAYOUT, sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS] };
+  }
+  const data = parsed as Record<string, unknown>;
+  const order = readSectionList(data.sectionOrder, {
+    strict: false,
+    label: "ترتیب بخش‌ها",
+    dedupe: true,
+  });
+  for (const section of STOREFRONT_LAYOUT_SECTIONS) {
+    if (!order.includes(section)) order.push(section);
+  }
+  const hiddenSections = readSectionList(data.hiddenSections, {
+    strict: false,
+    label: "بخش‌های پنهان",
+    dedupe: true,
+  });
+  return {
+    headerDensity: pickLayoutValue(
+      data.headerDensity,
+      STOREFRONT_HEADER_DENSITIES,
+      DEFAULT_STOREFRONT_LAYOUT.headerDensity,
+    ),
+    headerSticky:
+      typeof data.headerSticky === "boolean"
+        ? data.headerSticky
+        : DEFAULT_STOREFRONT_LAYOUT.headerSticky,
+    menuAlign: pickLayoutValue(
+      data.menuAlign,
+      STOREFRONT_MENU_ALIGNMENTS,
+      DEFAULT_STOREFRONT_LAYOUT.menuAlign,
+    ),
+    mobileMenuStyle: pickLayoutValue(
+      data.mobileMenuStyle,
+      STOREFRONT_MOBILE_MENU_STYLES,
+      DEFAULT_STOREFRONT_LAYOUT.mobileMenuStyle,
+    ),
+    mobileMenuColumns:
+      data.mobileMenuColumns === 1 || data.mobileMenuColumns === 2
+        ? data.mobileMenuColumns
+        : DEFAULT_STOREFRONT_LAYOUT.mobileMenuColumns,
+    heroAlign: pickLayoutValue(
+      data.heroAlign,
+      STOREFRONT_HERO_ALIGNMENTS,
+      DEFAULT_STOREFRONT_LAYOUT.heroAlign,
+    ),
+    heroSize: pickLayoutValue(
+      data.heroSize,
+      STOREFRONT_HERO_SIZES,
+      DEFAULT_STOREFRONT_LAYOUT.heroSize,
+    ),
+    sectionOrder: order,
+    hiddenSections,
+  };
+}
+
+function strictLayoutValue<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): T {
+  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) {
+    return value as T;
+  }
+  throw new Error(
+    `مقدار ${label} معتبر نیست؛ مقادیر مجاز: ${allowed.join("، ")}.`,
+  );
+}
+
+/**
+ * اعتبارسنجی سخت‌گیرانهٔ پیشنهاد چیدمان (مثلاً از دستیار AI).
+ * هر کلید یا مقدار ناشناخته با پیام فارسی رد می‌شود.
+ */
+export function assertStorefrontLayoutPatch(
+  value: unknown,
+): Partial<StorefrontLayout> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("چیدمان پیشنهادی معتبر نیست.");
+  }
+  const data = value as Record<string, unknown>;
+  for (const key of Object.keys(data)) {
+    if (!STOREFRONT_LAYOUT_KEYS.has(key)) {
+      throw new Error(`فیلد غیرمجاز در چیدمان: ${key}`);
+    }
+  }
+  const patch: Partial<StorefrontLayout> = {};
+  if (data.headerDensity !== undefined) {
+    patch.headerDensity = strictLayoutValue(
+      data.headerDensity,
+      STOREFRONT_HEADER_DENSITIES,
+      "تراکم هدر",
+    );
+  }
+  if (data.headerSticky !== undefined) {
+    if (typeof data.headerSticky !== "boolean") {
+      throw new Error("مقدار چسبندگی هدر باید بله یا خیر باشد.");
+    }
+    patch.headerSticky = data.headerSticky;
+  }
+  if (data.menuAlign !== undefined) {
+    patch.menuAlign = strictLayoutValue(
+      data.menuAlign,
+      STOREFRONT_MENU_ALIGNMENTS,
+      "تراز منو",
+    );
+  }
+  if (data.mobileMenuStyle !== undefined) {
+    patch.mobileMenuStyle = strictLayoutValue(
+      data.mobileMenuStyle,
+      STOREFRONT_MOBILE_MENU_STYLES,
+      "سبک منوی موبایل",
+    );
+  }
+  if (data.mobileMenuColumns !== undefined) {
+    if (data.mobileMenuColumns !== 1 && data.mobileMenuColumns !== 2) {
+      throw new Error("تعداد ستون‌های منوی موبایل باید ۱ یا ۲ باشد.");
+    }
+    patch.mobileMenuColumns = data.mobileMenuColumns;
+  }
+  if (data.heroAlign !== undefined) {
+    patch.heroAlign = strictLayoutValue(
+      data.heroAlign,
+      STOREFRONT_HERO_ALIGNMENTS,
+      "تراز متن هیرو",
+    );
+  }
+  if (data.heroSize !== undefined) {
+    patch.heroSize = strictLayoutValue(
+      data.heroSize,
+      STOREFRONT_HERO_SIZES,
+      "اندازهٔ متن هیرو",
+    );
+  }
+  if (data.sectionOrder !== undefined) {
+    const order = readSectionList(data.sectionOrder, {
+      strict: true,
+      label: "ترتیب بخش‌ها",
+    });
+    if (!order.length) {
+      throw new Error("ترتیب بخش‌ها نمی‌تواند خالی باشد.");
+    }
+    patch.sectionOrder = order;
+  }
+  if (data.hiddenSections !== undefined) {
+    patch.hiddenSections = readSectionList(data.hiddenSections, {
+      strict: true,
+      label: "بخش‌های پنهان",
+      dedupe: true,
+    });
+  }
+  if (!Object.keys(patch).length) {
+    throw new Error("هیچ تنظیم چیدمانی در پیش‌نویس نیست.");
+  }
+  return patch;
+}
+
 export type ThemeSettings = {
   paletteMode: "preset" | "custom";
   useTemplatePalette: boolean;
@@ -56,6 +349,7 @@ export type ThemeSettings = {
   bgOpacity: number;
   glassEffect: "none" | "subtle" | "strong";
   copy: StorefrontCopy;
+  layout: StorefrontLayout;
 };
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
@@ -73,6 +367,11 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   bgOpacity: 45,
   glassEffect: "strong",
   copy: {},
+  layout: {
+    ...DEFAULT_STOREFRONT_LAYOUT,
+    sectionOrder: [...STOREFRONT_LAYOUT_SECTIONS],
+    hiddenSections: [],
+  },
 };
 
 const hexColorPattern = /^#[\da-f]{6}$/i;
@@ -167,6 +466,7 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
     bgOpacity,
     glassEffect,
     copy: parseStorefrontCopy(settings.copy),
+    layout: parseStorefrontLayout(settings.layout),
   };
 }
 
@@ -262,6 +562,7 @@ export function resolveThemeSettings(
     bgOpacity: settings.bgOpacity,
     glassEffect: settings.glassEffect,
     copy: settings.copy,
+    layout: settings.layout,
   };
 }
 
