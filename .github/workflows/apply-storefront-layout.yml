@@ -1,0 +1,37 @@
+name: Apply storefront layout patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Decode patch
+        run: |
+          set -euo pipefail
+          cat tmp/layout-part1.b64 tmp/layout-part2.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/layout.patch
+          wc -c /tmp/layout.patch
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          git apply --whitespace=nowarn /tmp/layout.patch
+          git rm -q "src/app/(storefront)/[tenant_slug]/page.tsx.bak"
+          git status --short
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git checkout -B main
+          git config user.name "siavashkabir"
+          git config user.email "sk.team.it@gmail.com"
+          git add -A
+          git commit -m "feat(master-ai): allow structural storefront layout edits"
+          git push origin HEAD:main
