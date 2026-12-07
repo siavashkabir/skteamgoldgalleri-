@@ -11,27 +11,32 @@ jobs:
   apply:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout branch
         uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 1
-      - name: Decode patch
+      - name: Keep payload
         run: |
           set -euo pipefail
           ls -l tmp
-          cat tmp/layout-part1.b64 tmp/layout-part2.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/layout.patch
-          wc -c /tmp/layout.patch
-      - name: Apply patch
+          cp tmp/layout-part1.b64 tmp/layout-part2.b64 /tmp/
+      - name: Reset worktree to main
         run: |
           set -euo pipefail
+          git fetch origin main --depth=1
+          git reset --hard FETCH_HEAD
+          git status --short
+      - name: Decode and apply patch
+        run: |
+          set -euo pipefail
+          cat /tmp/layout-part1.b64 /tmp/layout-part2.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/layout.patch
+          wc -c /tmp/layout.patch
           git apply --whitespace=nowarn /tmp/layout.patch
           git rm -q "src/app/(storefront)/[tenant_slug]/page.tsx.bak"
           git status --short
       - name: Commit and push to main
         run: |
           set -euo pipefail
-          git checkout -B main
           git config user.name "siavashkabir"
           git config user.email "sk.team.it@gmail.com"
           git add -A
