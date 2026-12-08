@@ -666,13 +666,13 @@ export default function MasterAdminAssistant({
           {file.name} <button aria-label={`حذف ${file.name}`} className="text-red-300" onClick={() => setAttachments((current) => current.filter((item) => item.path !== file.path))} type="button">×</button>
         </span>
       ))}</div> : null}
-      <div className="flex items-end gap-2">
+      {/* در موبایل کادر نوشتن تمام‌عرض و بالای دکمه‌ها می‌نشیند تا متن دیده شود؛
+          در نمایشگر بزرگ همه در یک ردیف می‌مانند. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <input accept={acceptedMedia} className="hidden" multiple onChange={(event) => void uploadFiles(event.target.files)} ref={fileInputRef} type="file" />
-        <button aria-label="افزودن تصویر، ویدیو یا صوت" className="h-11 shrink-0 rounded-xl border border-white/[0.09] px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || uploading} onClick={() => fileInputRef.current?.click()} type="button">{uploading ? "…" : "پیوست"}</button>
-        <button aria-label="گرفتن عکس زنده از صفحهٔ سایت" className="h-11 shrink-0 rounded-xl border border-[#d6ad56]/40 px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || sitePending || !selectedTenantId} onClick={() => void captureSite()} title={selectedTenantId ? "عکس دسکتاپ و موبایل سایت" : "اول فروشگاه هدف را انتخاب کن"} type="button">{sitePending ? "…" : "📷 دیدن سایت"}</button>
         <textarea
           aria-label="پیام برای دستیار مستر"
-          className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2.5 text-sm text-[#f5f2e9] outline-none placeholder:text-[#77766e] focus:border-[#d6ad56]/60"
+          className="min-h-28 w-full min-w-0 flex-1 resize-y rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-3 text-sm leading-6 text-[#f5f2e9] outline-none placeholder:text-[#77766e] focus:border-[#d6ad56]/60 sm:min-h-24"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -681,12 +681,16 @@ export default function MasterAdminAssistant({
             }
           }}
           placeholder={selectedTenantId ? "دستور تغییر را بنویس… (Enter برای ارسال)" : generalChat ? "پرسش عمومی‌ات را بنویس… (Enter برای ارسال)" : "نوع گفتگو را انتخاب کن…"}
-          rows={2}
+          rows={3}
           value={value}
         />
-        <button className="h-11 shrink-0 rounded-xl bg-[#d6ad56] px-4 text-sm font-semibold text-[#211a0d] disabled:opacity-50" disabled={pending || uploading || (!value.trim() && !attachments.length)} onClick={() => void send()} type="button">
-          ارسال
-        </button>
+        <div className="grid shrink-0 grid-cols-3 gap-2 sm:flex sm:items-center">
+          <button aria-label="افزودن تصویر، ویدیو یا صوت" className="h-11 rounded-xl border border-white/[0.09] px-3 text-sm whitespace-nowrap text-[#e2c16d] disabled:opacity-40" disabled={pending || uploading} onClick={() => fileInputRef.current?.click()} type="button">{uploading ? "…" : "پیوست"}</button>
+          <button aria-label="گرفتن عکس زنده از صفحهٔ سایت" className="h-11 rounded-xl border border-[#d6ad56]/40 px-3 text-sm whitespace-nowrap text-[#e2c16d] disabled:opacity-40" disabled={pending || sitePending || !selectedTenantId} onClick={() => void captureSite()} title={selectedTenantId ? "عکس دسکتاپ و موبایل سایت" : "اول فروشگاه هدف را انتخاب کن"} type="button">{sitePending ? "…" : "📷 دیدن سایت"}</button>
+          <button className="h-11 rounded-xl bg-[#d6ad56] px-4 text-sm font-semibold text-[#211a0d] disabled:opacity-50" disabled={pending || uploading || (!value.trim() && !attachments.length)} onClick={() => void send()} type="button">
+            ارسال
+          </button>
+        </div>
       </div>
       {uploading ? <p className="mt-2 text-[10px] text-[#e2c16d]">در حال فشرده‌سازی و بارگذاری پیوست؛ تا پایان آن می‌توانی متن پیام را بنویسی.</p> : null}
       <p className="mt-2 text-[10px] leading-5 text-[#77766e]">
