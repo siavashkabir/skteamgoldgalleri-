@@ -19,7 +19,7 @@ import { STOREFRONT_COPY_FIELDS } from "@/lib/theme-settings";
 type TenantOption = { id: string; name: string; domain: string | null; themeSettings?: ThemeSettings };
 type Attachment = { path: string; url: string; name: string; contentType: string; size: number };
 type ChatMessage = { role: "user" | "assistant"; content: string; attachments?: Attachment[] };
-type ChatTopic = { id: string; title: string; tenantId: string; generalChat: boolean; messages: ChatMessage[]; updatedAt: number };
+type ChatTopic = { id: string; title: string; tenantId: string; generalChat: boolean; messages: ChatMessage[]; proposal?: Record<string, unknown> | null; updatedAt: number };
 type Proposal = {
   tenant?: Record<string, unknown>;
   categories?: Array<Record<string, unknown>>;
@@ -109,7 +109,9 @@ export default function MasterAdminAssistant({
     setMessages(topic.messages);
     setSelectedTenantId(topic.tenantId || "");
     setGeneralChat(Boolean(topic.generalChat));
-    setProposal(null);
+    // پیش‌نویس اعمال‌نشده هم با موضوع ذخیره می‌شود تا پس از بازخوانی صفحه
+    // دستیار همچنان بتواند همان مقاله را ویرایش کند.
+    setProposal((topic.proposal ?? null) as Proposal | null);
     setAttachments([]);
     setArticlePreview([]);
     setPreviewUrl("");
@@ -187,11 +189,11 @@ export default function MasterAdminAssistant({
     if (lockedTenant || !topicsReady || !activeTopicId) return;
     const timer = window.setTimeout(() => {
       setTopics((current) => current.map((topic) => topic.id === activeTopicId
-        ? { ...topic, tenantId: selectedTenantId, generalChat, messages: messages.map((message) => ({ role: message.role, content: message.content })), updatedAt: Date.now(), title: topic.title === "موضوع جدید" ? messages.find((message) => message.role === "user")?.content.slice(0, 42) || topic.title : topic.title }
+        ? { ...topic, tenantId: selectedTenantId, generalChat, proposal: (proposal ?? null) as Record<string, unknown> | null, messages: messages.map((message) => ({ role: message.role, content: message.content })), updatedAt: Date.now(), title: topic.title === "موضوع جدید" ? messages.find((message) => message.role === "user")?.content.slice(0, 42) || topic.title : topic.title }
         : topic));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [activeTopicId, generalChat, lockedTenant, messages, selectedTenantId, topicsReady]);
+  }, [activeTopicId, generalChat, lockedTenant, messages, proposal, selectedTenantId, topicsReady]);
 
   useEffect(() => {
     if (!topicsReady) return;
@@ -303,7 +305,7 @@ export default function MasterAdminAssistant({
     setSelectedTenantId(topic.tenantId || "");
     setGeneralChat(Boolean(topic.generalChat));
     setAttachments([]);
-    setProposal(null);
+    setProposal((topic.proposal ?? null) as Proposal | null);
     setError("");
     setNotice("");
   }

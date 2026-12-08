@@ -465,8 +465,49 @@ export async function POST(request: Request) {
       model: settings.model || undefined,
       timeoutMs: 45000,
     });
-    const parsed = parseAssistantResponse(result.content);
-    const replyText = scrubModelIdentity(parsed.message, settings.assistantName);
+    let parsed = parseAssistantResponse(result.content);
+    let provider = result.provider;
+    let modelName = result.model;
+    // اگر مقالهٔ پیشنهادی نویسهٔ چینی/کره‌ای/ژاپنی/روسی داشت، یک بار خودکار
+    // اصلاح می‌شود تا مدیر مجبور نباشد آن واژه را دستی پیدا کند.
+    const scriptIssues = readProposalArticleIssues(parsed.proposal);
+    if (scriptIssues.length) {
+      try {
+        const repaired = await generateWithPlatformFallback(
+          [
+            system,
+            ...aiMessages,
+            { role: "assistant", content: result.content.slice(0, 12000) },
+            {
+              role: "user",
+              content: `پیش‌نویس مقاله نویسهٔ غیرفارسی دارد: ${scriptIssues.join("، ")}. همان واژه‌ها را با واژهٔ درست فارسی جایگزین کن، متن کامل اصلاح‌شده را با همان ساختار در proposal.articles برگردان و هیچ نویسهٔ چینی، کره‌ای، ژاپنی یا روسی در متن نماند.`,
+            },
+          ],
+          {
+            temperature: settings.temperature,
+            maxTokens: settings.maxTokens,
+            purpose: "chat",
+            model: settings.model || undefined,
+            timeoutMs: 45000,
+          },
+        );
+        const repairedParsed = parseAssistantResponse(repaired.content);
+        if (repairedParsed.proposal && !readProposalArticleIssues(repairedParsed.proposal).length) {
+          parsed = repairedParsed;
+          provider = repaired.provider;
+          modelName = repaired.model;
+        }
+      } catch (repairError) {
+        console.warn("Master AI article script repair failed", repairError);
+      }
+    }
+    const remainingIssues = readProposalArticleIssues(parsed.proposal);
+    const replyText = scrubModelIdentity(
+      remainingIssues.length
+        ? `${parsed.message}\n\nهشدار: نویسهٔ غیرفارسی «${remainingIssues.join("، ")}» در متن مقاله مانده است؛ تا اصلاح نشود ذخیره نمی‌شود.`
+        : parsed.message,
+      settings.assistantName,
+    );
     const topicId = readId(body.topicId);
     const topicScope = normalizeTopicScope(body.scope);
     if (topicId) {
@@ -482,8 +523,9 @@ export async function POST(request: Request) {
     return Response.json({
       message: replyText,
       proposal: tenant ? parsed.proposal : null,
-      provider: result.provider,
-      model: result.model,
+      scriptIssues: remainingIssues,
+      provider,
+      model: modelName,
     });
   } catch (error) {
     if (error instanceof AiGatewayError) {
@@ -534,12 +576,15 @@ function buildSystemPrompt(
     `راهنمای کلیدهای متن: ${copyLabels}.`,
     "در برچسب منو و متن‌های سایت می‌توانی ایموجی مناسب (مثل 🛍️ ✨ 📞 🎁 ⭐) را در ابتدا یا انتهای متن بگذاری؛ اما برچسب منو حداکثر ۲۴ نویسه باشد، بدون HTML و بدون خط جدید. برای هر بخش سایت که متنش بین کلیدهای بالا نیست، بگو از بخش تنظیمات همان صفحه ویرایش شود.",
     "اگر کاربر گفت مقاله بساز و در سایت بگذارد، مقالهٔ کامل فارسی (عنوان، متن ساختاریافته با تیترها، نتیجه‌گیری) بنویس و آن را در فیلد articles همین پیش‌نویس برگردان تا مدیر پیش‌نمایش ببیند و با تأیید خودش در بخش مقالات سایت ذخیره/منتشر شود. هیچ‌گاه نگو ابزار جای‌گذاری مقاله را نداری و هیچ‌گاه مقاله را فقط در چت رها نکن.",
+    "تو متن پیش‌نویس را خودت ویرایش می‌کنی. اگر مدیر گفت واژه‌ای غلط است، نویسهٔ چینی/کره‌ای/ژاپنی/روسی در متن هست یا کلمه‌ای را عوض کن، همان واژه را در متن مقالهٔ پیش‌نویس جست‌وجو کن، واژهٔ درست فارسی را جای آن بگذار و کل متن اصلاح‌شده را در articles برگردان. هرگز نگو «چینی نمی‌دانم»، «نمی‌توانم پیدا کنم» یا «قدرت ویرایش ندارم»؛ ویرایش متن مقاله کار توست و پیش‌نمایش دوباره ساخته می‌شود.",
+    "مقاله‌های ذخیره‌شدهٔ همین فروشگاه با id، عنوان و متن در اطلاعات فروشگاه آمده‌اند. برای اصلاح مقاله‌ای که قبلاً ذخیره شده، همان id را در آیتم articles بگذار و متن کامل اصلاح‌شده را بده تا همان مقاله به‌روز شود و نسخهٔ تکراری ساخته نشود. برای مقالهٔ تازه id را نگذار.",
+    "متن مقاله فقط فارسی، انگلیسی، عدد و نشانه‌های سجاوندی داشته باشد. هر نویسهٔ چینی، کره‌ای، ژاپنی یا روسی اشتباه است و پیش از تحویل باید با واژهٔ درست عوض شود.",
     "برای ریلز، توضیح محصول، پاسخ منشی یا متن نوبت‌دهی که جایگاه ذخیره در پیش‌نویس ندارد، متن آمادهٔ انتشار را در همان پیام بنویس و بگو در کدام بخش پنل فروشگاه می‌تواند ذخیره شود؛ دربارهٔ مقاله هرگز این کار را نکن و همیشه از articles استفاده کن.",
     "هیچ تغییری بدون پیش‌نمایش و تأیید نهایی مدیر اعمال نمی‌شود؛ اگر مدیر پیش‌نمایش را ندیده، اول پیش‌نمایش را پیشنهاد کن. اگر مدیر تصویر یا اسکرین‌شات فرستاد، آن را تحلیل کن و دقیقاً بگو کدام کلید متن، رنگ یا بخش چیدمان مسئول آن ظاهر است.",
     "هر درخواست تغییردهنده را ابتدا به صورت پیش‌نویس ارائه کن. هیچ تغییری را خودت ذخیره نکن. برای داده‌های نامعلوم سؤال بپرس؛ قیمت، موجودی، مشخصات، اطلاعات مالک یا اطلاعات حقوقی را حدس نزن.",
     "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر پیش‌نویس قبلی وجود ندارد و کاربر فقط سؤال دارد، proposal را null بگذار.",
     "اگر پیش‌نویس فعلی ارائه شده و کاربر می‌خواهد آن را اصلاح کند، نسخهٔ کاملِ به‌روزشده را در proposal برگردان؛ تغییرهای قبلی را که کاربر نخواسته عوض شوند حفظ کن. اگر پاسخ تازه proposal ندارد، پیش‌نویس قبلی باید در رابط باقی بماند. پیش‌نویس موجود هنوز اعمال یا ذخیره نشده است.",
-    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلید متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}], \"articles\": [{\"title\": رشته, \"content\": رشته (متن کامل مقاله), \"slug\"?: رشته, \"isPublished\"?: boolean, \"coverImage\"?: رشته}]}. هیچ فیلد دیگری نساز.",
+    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلید متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}], \"articles\": [{\"operation\"?: \"create\"|\"update\", \"id\"?: شناسهٔ مقالهٔ ذخیره‌شده, \"title\": رشته, \"content\": رشته (متن کامل مقاله), \"slug\"?: رشته, \"isPublished\"?: boolean, \"coverImage\"?: رشته}]}. هیچ فیلد دیگری نساز.",
     "برای تغییر رنگ پوسته، کدهای هگز را مستقیماً در فیلدهای theme (primary, background, text, accent, card, surface, muted, border) قرار بده؛ سامانه به‌طور خودکار پوسته را از حالت پیش‌فرض قالب به حالت اختصاصی تبدیل می‌کند. برای تغییر ساختار و چیدمان صفحه (ترتیب بخش‌ها، پنهان‌کردن بخش، سبک و ترتیب منوی همبرگری، تراز و اندازهٔ متن هیرو) فقط و فقط از فیلد theme.layout با همان مقادیر مجاز همان شکل استفاده کن. برای بازچینش، فهرست کامل sectionOrder را به ترتیب دلخواه بده. هرگز CSS، HTML، کلاس، فایل، کامپوننت یا کد نساز و ساختاری خارج از این فیلدها پیشنهاد نکن؛ چیدمان بخش‌های دیگر سایت خودکار حفظ می‌شود.",
     "برای منوهای سایت (نام آیتم‌ها مثل «مقالات» یا «ریلز»، ترتیب، پنهان‌کردن و دکمهٔ منوی همبرگری) فقط از theme.layout.nav استفاده کن: تغییر نام با {\"items\":[{\"id\":\"articles\",\"label\":\"بلاگ\"}]}، پنهان‌کردن با {\"items\":[{\"id\":\"reels\",\"visible\":false}]}، بازگرداندن نام پیش‌فرض با \"label\":null، ترتیب دلخواه با {\"order\":[...]} و روشن‌کردن دایمی منوی همبرگری با {\"mobileMenu\":\"always\"} (حذف آن با \"never\"). آیتمی که ماژولش در فروشگاه فعال نیست نمایش داده نمی‌شود و آیتمی خارج از این فهرست مجاز وجود ندارد؛ پس چیزی خارج از آن پیشنهاد نکن.",
     "برای ساخت محصول جدید، نام و قیمت باید صریحاً معلوم باشد؛ اگر قیمت معلوم نیست پیشنهاد نده و سؤال کن. محصول جدید به‌طور پیش‌فرض پنهان می‌ماند تا مدیر تصمیم بگیرد نمایش داده شود.",
@@ -569,6 +614,11 @@ async function readTenant(tenantId: string) {
   const products = await db.execute({
     sql: `SELECT id, name, description, price, category_id, is_visible
           FROM products WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 10`,
+    args: [tenantId],
+  });
+  const articles = await db.execute({
+    sql: `SELECT id, title, slug, content, is_published
+          FROM articles WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 6`,
     args: [tenantId],
   });
   let enabledModules: unknown = [];
@@ -603,6 +653,15 @@ async function readTenant(tenantId: string) {
       price: item.price == null ? null : Number(item.price),
       categoryId: item.category_id == null ? null : String(item.category_id),
       isVisible: Number(item.is_visible) === 1,
+    })),
+    // متن مقاله‌های ذخیره‌شده هم در اختیار دستیار است تا بتواند واژهٔ غلط را
+    // در همان مقاله پیدا و اصلاح کند، نه اینکه بگوید امکان ویرایش ندارد.
+    articles: articles.rows.map((item) => ({
+      id: String(item.id),
+      title: String(item.title ?? ""),
+      slug: String(item.slug ?? ""),
+      isPublished: Number(item.is_published) === 1,
+      content: String(item.content ?? "").slice(0, 6000),
     })),
   };
 }
@@ -1139,6 +1198,22 @@ function readArticlePreview(value: unknown): ArticlePreview[] {
   return output;
 }
 
+function readProposalArticleIssues(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [] as string[];
+  const list = (value as Record<string, unknown>).articles;
+  if (!Array.isArray(list)) return [] as string[];
+  const tokens = new Set<string>();
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    for (const text of [item.title, item.content]) {
+      if (typeof text !== "string") continue;
+      for (const token of findUnwantedScriptTokens(text)) tokens.add(token);
+    }
+  }
+  return [...tokens].slice(0, 6);
+}
+
 function articleSlug(value: string) {
   const normalized = value
     .toLowerCase()
@@ -1147,6 +1222,43 @@ function articleSlug(value: string) {
     .replace(/[^a-z0-9\u0600-\u06ff]+/g, "-")
     .replace(/^-|-$/g, "");
   return normalized.slice(0, 90) || `article-${Date.now()}`;
+}
+
+// نویسه‌های چینی، کره‌ای، ژاپنی و روسی در متن فارسی اشتباه‌اند و مدل گاهی
+// آن‌ها را در مقاله می‌گذارد. پیش از ذخیره، دقیقاً همان واژه‌ها پیدا و گزارش می‌شوند.
+const unwantedScriptPattern =
+  /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7af\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u0400-\u04ff]/;
+
+function findUnwantedScriptTokens(text: string) {
+  const tokens = new Set<string>();
+  for (const token of text.split(/\s+/)) {
+    if (unwantedScriptPattern.test(token)) tokens.add(token.slice(0, 40));
+    if (tokens.size >= 6) break;
+  }
+  return [...tokens];
+}
+
+function assertCleanArticleText(title: string, content: string) {
+  const tokens = findUnwantedScriptTokens(`${title} ${content}`);
+  if (tokens.length) {
+    throw new Error(
+      `متن مقاله نویسهٔ غیرفارسی دارد (${tokens.join("، ")}). همان واژه‌ها را با واژهٔ درست فارسی عوض کن و دوباره بفرست.`,
+    );
+  }
+}
+
+async function uniqueArticleSlug(tenantId: string, requested: string, ignoreId?: string) {
+  const base = articleSlug(requested);
+  let slug = base;
+  for (let attempt = 2; attempt < 40; attempt += 1) {
+    const exists = await db.execute({
+      sql: `SELECT id FROM articles WHERE tenant_id = ? AND slug = ?${ignoreId ? " AND id != ?" : ""} LIMIT 1`,
+      args: ignoreId ? [tenantId, slug, ignoreId] : [tenantId, slug],
+    });
+    if (!exists.rows.length) return slug;
+    slug = `${base}-${attempt}`;
+  }
+  return `${base}-${randomUUID().slice(0, 6)}`;
 }
 
 async function applyArticleChanges(tenantId: string, value: unknown) {
@@ -1160,7 +1272,10 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       throw new Error("مقالهٔ پیشنهادی معتبر نیست.");
     }
     const item = raw as Record<string, unknown>;
-    rejectUnknownKeys(item, new Set(["title", "content", "slug", "isPublished", "coverImage"]));
+    rejectUnknownKeys(item, new Set(["operation", "id", "title", "content", "slug", "isPublished", "coverImage"]));
+    if (item.operation !== undefined && item.operation !== "create" && item.operation !== "update") {
+      throw new Error("عملیات مقاله فقط ساخت یا ویرایش است.");
+    }
     if (typeof item.title !== "string") throw new Error("عنوان مقاله لازم است.");
     if (typeof item.content !== "string") throw new Error("متن مقاله لازم است.");
     const title = item.title.trim();
@@ -1168,6 +1283,7 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
     if (title.length < 3 || title.length > 200) throw new Error("عنوان مقاله باید بین ۳ تا ۲۰۰ نویسه باشد.");
     if (content.length < 40) throw new Error("متن مقاله خیلی کوتاه است؛ مقالهٔ کامل بنویس.");
     if (content.length > 30000) throw new Error("متن مقاله بیش از حد طولانی است.");
+    assertCleanArticleText(title, content);
     if (item.isPublished !== undefined && typeof item.isPublished !== "boolean") {
       throw new Error("وضعیت انتشار مقاله معتبر نیست.");
     }
@@ -1178,18 +1294,48 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       }
       coverImage = item.coverImage.trim() || null;
     }
+    const targetId = readId(item.id);
+    const existing = targetId
+      ? await db.execute({
+          sql: "SELECT id, slug, cover_image, is_published FROM articles WHERE id = ? AND tenant_id = ? LIMIT 1",
+          args: [targetId, tenantId],
+        })
+      : null;
+    if (targetId && !existing?.rows.length) {
+      throw new Error("مقالهٔ هدف برای ویرایش پیدا نشد یا به این فروشگاه تعلق ندارد.");
+    }
+    if (existing?.rows.length) {
+      const current = existing.rows[0];
+      const requestedSlug = typeof item.slug === "string" && item.slug.trim()
+        ? item.slug.trim()
+        : String(current.slug ?? title);
+      const slug = await uniqueArticleSlug(tenantId, requestedSlug, targetId);
+      const isPublished = item.isPublished === undefined
+        ? Number(current.is_published) === 1 ? 1 : 0
+        : item.isPublished === true ? 1 : 0;
+      await db.execute({
+        sql: `UPDATE articles SET title = ?, slug = ?, content = ?, cover_image = ?, is_published = ?,
+                     updated_at = datetime('now')
+              WHERE id = ? AND tenant_id = ?`,
+        args: [
+          title,
+          slug,
+          content,
+          item.coverImage === undefined
+            ? (current.cover_image == null ? null : String(current.cover_image))
+            : coverImage,
+          isPublished,
+          targetId,
+          tenantId,
+        ],
+      });
+      summaries.push(`مقالهٔ «${title}» ویرایش شد`);
+      continue;
+    }
     const requestedSlug = typeof item.slug === "string" && item.slug.trim()
       ? item.slug.trim()
       : title;
-    let slug = articleSlug(requestedSlug);
-    for (let attempt = 2; attempt < 40; attempt += 1) {
-      const exists = await db.execute({
-        sql: "SELECT 1 FROM articles WHERE tenant_id = ? AND slug = ? LIMIT 1",
-        args: [tenantId, slug],
-      });
-      if (!exists.rows.length) break;
-      slug = `${articleSlug(requestedSlug)}-${attempt}`;
-    }
+    const slug = await uniqueArticleSlug(tenantId, requestedSlug);
     const id = randomUUID();
     const isPublished = item.isPublished === true ? 1 : 0;
     await db.execute({
@@ -1211,6 +1357,7 @@ type MutationState = {
   tenant: Record<string, unknown> | null;
   categories: Record<string, Record<string, unknown> | null>;
   products: Record<string, Record<string, unknown> | null>;
+  articles: Record<string, Record<string, unknown> | null>;
 };
 
 async function captureMutationState(
@@ -1274,7 +1421,25 @@ async function captureMutationState(
     });
     products[id] = result.rows[0] ? { ...result.rows[0] } : null;
   }
-  return { tenant, categories, products };
+
+  const articleChanges = Array.isArray(proposal.articles) ? proposal.articles : [];
+  const articleIds = new Set<string>();
+  for (const raw of articleChanges) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const id = readId((raw as Record<string, unknown>).id);
+      if (id) articleIds.add(id);
+    }
+  }
+  const articles: MutationState["articles"] = {};
+  for (const id of articleIds) {
+    const result = await db.execute({
+      sql: `SELECT id, title, slug, content, cover_image, is_published, updated_at
+            FROM articles WHERE id = ? AND tenant_id = ? LIMIT 1`,
+      args: [id, tenantId],
+    });
+    articles[id] = result.rows[0] ? { ...result.rows[0] } : null;
+  }
+  return { tenant, categories, products, articles };
 }
 
 async function rollbackLastChange(tenantId: string) {
@@ -1333,6 +1498,23 @@ async function rollbackLastChange(tenantId: string) {
 
   for (const id of createdArticleIds) {
     await db.execute({ sql: "DELETE FROM articles WHERE id = ? AND tenant_id = ?", args: [id, tenantId] });
+  }
+  for (const [id, previous] of Object.entries(before.articles ?? {})) {
+    if (!previous) continue;
+    await db.execute({
+      sql: `UPDATE articles SET title = ?, slug = ?, content = ?, cover_image = ?, is_published = ?, updated_at = ?
+            WHERE id = ? AND tenant_id = ?`,
+      args: [
+        String(previous.title ?? ""),
+        String(previous.slug ?? ""),
+        String(previous.content ?? ""),
+        previous.cover_image == null ? null : String(previous.cover_image),
+        Number(previous.is_published) === 1 ? 1 : 0,
+        String(previous.updated_at ?? ""),
+        id,
+        tenantId,
+      ],
+    });
   }
 
   const beforeState = before as MutationState;

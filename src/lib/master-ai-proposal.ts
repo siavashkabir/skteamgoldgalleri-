@@ -2,6 +2,7 @@ export type MasterAiProposal = {
   tenant?: Record<string, unknown>;
   categories?: Array<Record<string, unknown>>;
   products?: Array<Record<string, unknown>>;
+  articles?: Array<Record<string, unknown>>;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -53,6 +54,11 @@ export function mergeMasterAiProposals(
   }
   if (!Array.isArray(incoming.products) && Array.isArray(current.products)) {
     merged.products = current.products;
+  }
+  // متن مقالهٔ پیش‌نویس با پاسخ‌های بعدی از دست نرود؛ فقط وقتی جایگزین می‌شود
+  // که مدل واقعاً فهرست تازه‌ای از مقاله‌ها بفرستد.
+  if (!Array.isArray(incoming.articles) && Array.isArray(current.articles)) {
+    merged.articles = current.articles;
   }
 
   return merged;

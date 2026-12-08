@@ -22,8 +22,22 @@ export type StoredTopic = {
   tenantId: string;
   generalChat: boolean;
   messages: StoredTopicMessage[];
+  /** پیش‌نویس اعمال‌نشدهٔ دستیار (مثل مقاله) تا پس از بازخوانی صفحه از دست نرود. */
+  proposal?: Record<string, unknown> | null;
   updatedAt: number;
 };
+
+const MAX_PROPOSAL_CHARS = 40000;
+
+function cleanProposal(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  try {
+    if (JSON.stringify(value).length > MAX_PROPOSAL_CHARS) return null;
+  } catch {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
 
 export function normalizeTopicScope(value: unknown): string {
   if (typeof value !== "string") return "main";
@@ -69,6 +83,7 @@ export function parseStoredTopics(value: unknown): StoredTopic[] {
       }
     }
     const updatedAt = Number(record.updatedAt);
+    const proposal = cleanProposal(record.proposal);
     topics.push({
       id: record.id.slice(0, 80),
       title:
@@ -78,6 +93,7 @@ export function parseStoredTopics(value: unknown): StoredTopic[] {
       tenantId: typeof record.tenantId === "string" ? record.tenantId.slice(0, 100) : "",
       generalChat: record.generalChat === true,
       messages,
+      proposal,
       updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now(),
     });
   }
