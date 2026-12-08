@@ -376,8 +376,8 @@ export async function POST(request: Request) {
     if (error instanceof AiGatewayError) {
       return Response.json({ error: error.message, code: error.code }, { status: 503 });
     }
-    const digest = (error as { digest?: unknown } | null)?.digest;
-    if (digest === "NEXT_NOT_FOUND" || digest === "NEXT_REDIRECT") {
+    const digest = String((error as { digest?: unknown } | null)?.digest ?? "");
+    if (digest === "NEXT_NOT_FOUND" || digest.startsWith("NEXT_REDIRECT")) {
       // notFound/redirect در دستیار یعنی نشست مدیر معتبر نیست یا منقضی شده است؛
       // پیش از این چنین حالتی به‌صورت خطای عمومی «عدم دسترسی» نشان داده می‌شد.
       return Response.json(
