@@ -74,7 +74,7 @@ export default function AiGenerateButton({
         onClick={(event) => void generate(event)}
         type="button"
       >
-        {pending ? "در حال تولید…" : `✦ ${label}`}
+        {pending ? "🛠️ در حال تولید…" : `✦ ${label}`}
       </button>
       {error ? (
         <span className="text-xs text-red-300" role="alert">

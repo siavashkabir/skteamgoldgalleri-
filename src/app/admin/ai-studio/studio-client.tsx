@@ -284,7 +284,7 @@ export default function AiStudioClient({
               onClick={() => void generateText()}
               type="button"
             >
-              {pending ? "در حال تولید…" : `✦ تولید با ${assistantName || "هوش مصنوعی"}`}
+              {pending ? "🛠️ در حال تولید…" : `✦ تولید با ${assistantName || "هوش مصنوعی"}`}
             </button>
             <span className="text-[11px] text-[#8b897f]">
               خروجی آمادهٔ کپی است و خودکار جایی ذخیره نمی‌شود.
@@ -428,7 +428,7 @@ export default function AiStudioClient({
                   onClick={() => void analyzeVideo()}
                   type="button"
                 >
-                  {pending ? "در حال تولید…" : "تولید سناریو و کپشن"}
+                  {pending ? "🛠️ در حال تولید…" : "تولید سناریو و کپشن"}
                 </button>
               </div>
             </div>

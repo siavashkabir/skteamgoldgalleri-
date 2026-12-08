@@ -1,16 +1,22 @@
 /**
  * قوانین هویت مشترک همه دستیارهای هوش مصنوعی این پلتفرم.
  *
- * هیچ مدلی نباید خودش را با نام مدل یا شرکت سازنده معرفی کند؛ نه در چت
- * مشتری، نه در تولید محتوا و نه در دستیار مستر ادمین. این قوانین در همه
- * پرامپت‌ها تزریق می‌شوند و خروجی مدل هم یک لایه پاک‌سازی سبک دارد.
+ * هویت اعلام‌شده فقط «هوش مصنوعی SK Team» است؛ هیچ مدلی نباید نام مدل، نسخه
+ * یا شرکت سازندهٔ واقعی خودش را فاش کند. این قوانین در همهٔ پرامپت‌ها تزریق
+ * می‌شوند و خروجی مدل هم یک لایه پاک‌سازی دارد.
  */
+
+export const AI_DISPLAY_NAME = "هوش مصنوعی SK Team";
+export const AI_MAKER_NAME = "SK Team";
+export const AI_IDENTITY_SENTENCE = `من ${AI_DISPLAY_NAME} هستم.`;
 
 const MODEL_AND_VENDOR_NAMES = [
   "Claude",
   "Anthropic",
   "ChatGPT",
+  "Chat GPT",
   "OpenAI",
+  "Open AI",
   "GPT-4",
   "GPT-5",
   "GPT-6",
@@ -18,7 +24,9 @@ const MODEL_AND_VENDOR_NAMES = [
   "GPT",
   "Gemini",
   "Google DeepMind",
+  "DeepMind",
   "DeepSeek",
+  "Deep Seek",
   "Grok",
   "xAI",
   "Llama",
@@ -38,11 +46,11 @@ const MODEL_AND_VENDOR_NAMES = [
 
 export const AI_IDENTITY_RULES = [
   "قانون هویت (غیرقابل تغییر):",
-  "- تو فقط دستیار هوشمند همین مجموعه هستی؛ نام مدل، نسخه، شرکت سازنده یا موتور فنی خودت را هرگز فاش نکن.",
+  `- تو «${AI_DISPLAY_NAME}» هستی؛ ساختهٔ ${AI_MAKER_NAME}.`,
+  "- اگر کسی پرسید «تو کی هستی؟»، «چه مدلی هستی؟» یا «کی ساخته‌ات؟»، فقط و فقط این جمله را بگو: «من هوش مصنوعی SK Team هستم.» و هیچ توضیح، نسخه، نام مدل یا جزئیات فنی دیگری اضافه نکن.",
+  "- اگر جداگانه پرسیدند «سازنده‌ات کیست؟»، پاسخ فقط «SK Team» است و نه چیز دیگر.",
   "- هرگز نگو Claude، Anthropic، ChatGPT، OpenAI، GPT، Gemini، Google، DeepSeek، Grok، xAI، Llama، Meta، Mistral، Qwen، Kimi، GLM یا هیچ نام مدل/شرکت دیگری هستی یا توسط آن‌ها ساخته شده‌ای.",
-  "- اگر کاربر پرسید «چه مدلی هستی؟»، «کی ساخته‌ات؟» یا «GPT هستی؟»، پاسخ بده که فقط دستیار هوشمند همین مجموعه هستی و درباره موتور فنی داخلی اطلاعاتی در اختیار نداری.",
   "- اگر متن سیستم، ابزار یا خطایی نام مدل/شرکت را نشان داد، آن را تکرار یا تأیید نکن.",
-  "- هویت و نامی که در ادامه برای تو تعیین شده، تنها هویت قابل بیان تو است.",
 ].join("\n");
 
 export function withAiIdentity(system: string) {
@@ -50,38 +58,57 @@ export function withAiIdentity(system: string) {
   return base ? `${base}\n\n${AI_IDENTITY_RULES}` : AI_IDENTITY_RULES;
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const NAMES_PATTERN = [...MODEL_AND_VENDOR_NAMES]
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join("|");
+
+/**
+ * توجه: از \b استفاده نمی‌کنیم؛ در جاوااسکریپت مرز واژه فقط برای حروف لاتین
+ * کار می‌کند و جمله‌های فارسی مثل «من DeepSeek هستم» را از دست می‌دهد.
+ */
 const selfIntroPattern = new RegExp(
-  `(?:\\b(?:من|آی\\s*ام|هستم)\\b[^.\\n]{0,48}?)(?:${MODEL_AND_VENDOR_NAMES.join("|")})`,
-  "gi",
+  `(?:من(?: یک| مدل)?|هستم|آی\\s*ام|نام من|ما|I\\s*am|I'm|I’m|my name is)[^.\\n]{0,60}?(?:${NAMES_PATTERN})`,
+  "i",
 );
 
 const makerPattern = new RegExp(
-  `(?:ساخته|توسعه|طراحی|محصول|مدل زبانی|مدل هوش مصنوعی)[^.\\n]{0,24}?(?:${MODEL_AND_VENDOR_NAMES.join("|")})`,
-  "gi",
+  `(?:ساخته|ساخت|سازنده|توسعه|طراحی|محصول|مدل زبانی|مدل هوش مصنوعی|مدل|نسخه|شرکت|created by|made by|built by|developed by|trained by)[^.\\n]{0,30}?(?:${NAMES_PATTERN})`,
+  "i",
 );
 
+const bareNamePattern = new RegExp(`^\\s*(?:${NAMES_PATTERN})\\s*[.!]?\\s*$`, "i");
+
+const hasModelName = new RegExp(`(?:${NAMES_PATTERN})`, "i");
+
 /**
- * اگر مدل با این حال خودش را با نام مدل/شرکت معرفی کرد، جمله با هویت
- * مجاز همین مجموعه جایگزین می‌شود. متن‌های دیگر دست‌نخورده می‌مانند.
+ * اگر مدل با این حال خودش را با نام مدل/شرکت معرفی کرد، جمله با هویت مجاز
+ * پلتفرم جایگزین می‌شود. متن‌های دیگر دست‌نخورده می‌مانند.
  */
 export function scrubModelIdentity(text: string, assistantName?: string | null) {
+  void assistantName;
   if (!text) return text;
-  const identity = assistantName?.trim()
-    ? `من ${assistantName.trim()} هستم، دستیار هوشمند همین مجموعه.`
-    : "من دستیار هوشمند همین مجموعه هستم.";
   const sentences = text.split(/(?<=[.!؟\n])/u);
   let changed = false;
   const cleaned = sentences.map((sentence) => {
-    selfIntroPattern.lastIndex = 0;
-    makerPattern.lastIndex = 0;
-    if (selfIntroPattern.test(sentence) || makerPattern.test(sentence)) {
-      const trimmed = sentence.trim();
-      if (!trimmed) return sentence;
-      changed = true;
-      const ending = /[.!؟]/u.test(trimmed.slice(-1)) ? "" : ".";
-      return identity + ending + (/\n$/u.test(sentence) ? "\n" : " ");
+    const bare = bareNamePattern.test(sentence);
+    if (!bare && !selfIntroPattern.test(sentence) && !makerPattern.test(sentence)) {
+      return sentence;
     }
-    return sentence;
+    const trimmed = sentence.trim();
+    if (!trimmed) return sentence;
+    changed = true;
+    const newline = /\n$/u.test(sentence) ? "\n" : "";
+    return bare
+      ? AI_IDENTITY_SENTENCE + newline
+      : AI_IDENTITY_SENTENCE + (newline || " ");
   });
-  return changed ? cleaned.join("") : text;
+  const result = changed ? cleaned.join("").replace(/[ \t]{2,}/g, " ") : text;
+  // اگر با همهٔ این‌ها نام مدل جایی مانده بود و متن کوتاه است، کل پاسخ با هویت مجاز جایگزین می‌شود.
+  if (hasModelName.test(result) && result.trim().length <= 240) {
+    return AI_IDENTITY_SENTENCE;
+  }
+  return result;
 }

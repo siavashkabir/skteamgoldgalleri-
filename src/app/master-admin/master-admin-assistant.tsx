@@ -484,7 +484,13 @@ export default function MasterAdminAssistant({
               ))}</div> : null}
             </div>
           ))}
-          {pending ? <p className="ml-auto w-fit rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-[#aaa79b]">در حال بررسی…</p> : null}
+          {pending ? (
+            <p className="ml-auto flex w-fit items-center gap-2 rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-[#aaa79b]">
+              <span aria-hidden className="inline-block animate-bounce text-base leading-none">🤔</span>
+              <span aria-hidden className="inline-block animate-pulse text-base leading-none">🛠️</span>
+              در حال بررسی…
+            </p>
+          ) : null}
           <div ref={endRef} />
         </div>
       </div>
@@ -543,7 +549,6 @@ export default function MasterAdminAssistant({
         <textarea
           aria-label="پیام برای دستیار مستر"
           className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2.5 text-sm text-[#f5f2e9] outline-none placeholder:text-[#77766e] focus:border-[#d6ad56]/60"
-          disabled={pending}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {

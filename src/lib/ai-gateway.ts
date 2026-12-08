@@ -588,6 +588,18 @@ export async function recordProviderPing(
   });
 }
 
+/**
+ * خطاهای موقت ارائه‌دهنده (محدودیت نرخ یا خطای سمت سرور) نباید بلافاصله
+ * کاربر را با پیام «هیچ ارائه‌دهنده‌ای پاسخ نداد» روبه‌رو کنند؛ وقتی دو پنل
+ * هم‌زمان درخواست می‌فرستند معمولاً همین حالت رخ می‌دهد.
+ */
+const RETRYABLE_PROVIDER_STATUSES = new Set([429, 500, 502, 503, 504]);
+const PROVIDER_RETRY_DELAYS_MS = [700, 1800];
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callProvider(
   provider: AiProviderConfig,
   messages: ChatMessage[],
@@ -597,11 +609,6 @@ async function callProvider(
     timeoutMs?: number;
   },
 ) {
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs ?? 30000,
-  );
   const headers: Record<string, string> = {
     Authorization: `Bearer ${provider.apiKey}`,
     "Content-Type": "application/json",
@@ -611,47 +618,75 @@ async function callProvider(
       process.env.NEXT_PUBLIC_APP_URL ?? "https://skteam.ir";
     headers["X-Title"] = "SK Team Storefront";
   }
-  try {
-    const response = await fetch(
-      `${provider.baseUrl.replace(/\/+$/, "")}/chat/completions`,
-      {
+  const endpoint = `${provider.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const payloadBody = JSON.stringify({
+    model: provider.model,
+    messages,
+    temperature: options.temperature ?? 0.3,
+    max_tokens: options.maxTokens ?? 700,
+  });
+  const maxAttempts = PROVIDER_RETRY_DELAYS_MS.length + 1;
+  let lastError: Error = new Error("خطای نامشخص ارائه‌دهنده");
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(
+      () => controller.abort(),
+      options.timeoutMs ?? 30000,
+    );
+    try {
+      const response = await fetch(endpoint, {
         method: "POST",
         signal: controller.signal,
         headers,
-        body: JSON.stringify({
-          model: provider.model,
-          messages,
-          temperature: options.temperature ?? 0.3,
-          max_tokens: options.maxTokens ?? 700,
-        }),
-      },
-    );
-    const payload = (await response.json().catch(() => null)) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-      error?: { message?: string } | string;
-    } | null;
-    if (!response.ok) {
-      const detail =
-        typeof payload?.error === "string"
-          ? payload.error
-          : payload?.error?.message;
-      throw new Error(
-        `درخواست ناموفق بود (${response.status})${detail ? `: ${detail}` : ""}`,
-      );
+        body: payloadBody,
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        choices?: Array<{ message?: { content?: unknown } }>;
+        error?: { message?: string } | string;
+      } | null;
+      if (!response.ok) {
+        const detail =
+          typeof payload?.error === "string"
+            ? payload.error
+            : payload?.error?.message;
+        const statusError = new Error(
+          `درخواست ناموفق بود (${response.status})${detail ? `: ${detail}` : ""}`,
+        );
+        if (
+          RETRYABLE_PROVIDER_STATUSES.has(response.status) &&
+          attempt + 1 < maxAttempts
+        ) {
+          lastError = statusError;
+          console.warn(
+            `AI provider ${provider.id} returned ${response.status}; retrying in ${PROVIDER_RETRY_DELAYS_MS[attempt]}ms`,
+          );
+          await wait(PROVIDER_RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        throw statusError;
+      }
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || !content.trim()) {
+        throw new Error("پاسخ معتبر از ارائه‌دهنده دریافت نشد.");
+      }
+      return content.trim();
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("زمان پاسخ‌دهی ارائه‌دهنده به پایان رسید.");
+      }
+      if (error instanceof TypeError && attempt + 1 < maxAttempts) {
+        lastError = error;
+        await wait(PROVIDER_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
     }
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
-      throw new Error("پاسخ معتبر از ارائه‌دهنده دریافت نشد.");
-    }
-    return content.trim();
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("زمان پاسخ‌دهی ارائه‌دهنده به پایان رسید.");
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
+
+  throw lastError;
 }
 
 async function callProviderWithModelFallback(
