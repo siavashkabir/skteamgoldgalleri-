@@ -16,6 +16,7 @@ import MasterAiSettingsForm from "./master-ai-settings-form";
 import PlatformAiProvidersForm, {
   type PlatformProviderRow,
 } from "./platform-ai-providers-form";
+import InstagramReaderForm from "./instagram-reader-form";
 import MasterAdminAssistant from "./master-admin-assistant";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
@@ -31,6 +32,7 @@ import {
 import {
   getPlatformAiProvider,
   listPlatformAiProviders,
+  readEncryptedPlatformValue,
 } from "@/lib/ai-gateway";
 import { parseMasterAiSettings } from "@/lib/master-ai-settings";
 
@@ -114,6 +116,9 @@ async function MasterAdminContent() {
     getPlatformAiProvider("custom"),
   ]);
   const platformAiProviders = await listPlatformAiProviders();
+  const instagramReaderToken = await readEncryptedPlatformValue(
+    "instagram_reader_token",
+  ).catch(() => null);
   const platformProviderRows: PlatformProviderRow[] = (
     ["groq", "mistral", "openrouter"] as const
   ).map((id) => {
@@ -125,6 +130,7 @@ async function MasterAdminContent() {
       priority: item?.priority ?? 1,
       enabled: item?.enabled ?? false,
       hasKey: item?.hasKey ?? false,
+      backupKeyCount: item?.backupKeyCount ?? 0,
     };
   });
   const masterModelChoices = [
@@ -431,6 +437,7 @@ async function MasterAdminContent() {
                           : APINEX_AUTO_MODEL
                       }
                       codingModel={platformAiProvider.codingModel}
+                      backupKeyCount={platformAiProvider.backupKeyCount}
                     />
                   </section>
                   <section aria-labelledby="master-ai-heading">
@@ -443,7 +450,6 @@ async function MasterAdminContent() {
                       </p>
                     </div>
                     <MasterAiSettingsForm
-                      hasCatalog={platformAiProvider.hasKey}
                       modelChoices={masterModelChoices}
                       settings={masterAiSettings}
                       testModel={platformAiProvider.hasKey ? platformAiProvider.model : APINEX_AUTO_MODEL}
@@ -461,6 +467,18 @@ async function MasterAdminContent() {
                       </p>
                     </div>
                     <PlatformAiProvidersForm providers={platformProviderRows} />
+                  </section>
+                  <section aria-labelledby="instagram-reader-heading">
+                    <div className="mb-3">
+                      <h2 className="text-sm font-semibold" id="instagram-reader-heading">
+                        خواندن پیج اینستاگرام
+                      </h2>
+                      <p className="mt-1 text-xs text-[#858378]">
+                        توکن سرویس خواندن پیج؛ برای تحلیل پیج فروشگاه‌ها و ساخت مقاله و سناریوی
+                        ریلز از مطالب همان پیج استفاده می‌شود.
+                      </p>
+                    </div>
+                    <InstagramReaderForm hasToken={instagramReaderToken !== null} />
                   </section>
                 </div>
               </details>

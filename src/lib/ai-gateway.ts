@@ -30,6 +30,8 @@ export type AiProviderConfig = {
   enabled: boolean;
   mediaModel?: string;
   codingModel?: string;
+  /** کلیدهای جایگزین همان سرویس؛ اگر کلید اصلی از کار افتاد به ترتیب امتحان می‌شوند. */
+  backupKeys?: string[];
 };
 
 export type PlatformAiProviderSummary = {
@@ -42,6 +44,7 @@ export type PlatformAiProviderSummary = {
   hasKey: boolean;
   mediaModel: string;
   codingModel: string;
+  backupKeyCount: number;
 };
 
 const PLATFORM_AI_SETTINGS_PREFIX = "platform_ai_provider_";
@@ -223,6 +226,7 @@ export async function getPlatformAiProvider(
     hasKey: Boolean(provider?.apiKey),
     mediaModel: provider?.mediaModel ?? "",
     codingModel: provider?.codingModel ?? "",
+    backupKeyCount: provider?.backupKeys?.length ?? 0,
   };
 }
 
@@ -244,6 +248,7 @@ export async function listPlatformAiProviders(): Promise<
       hasKey: Boolean(provider?.apiKey),
       mediaModel: provider?.mediaModel ?? "",
       codingModel: provider?.codingModel ?? "",
+      backupKeyCount: provider?.backupKeys?.length ?? 0,
     };
   });
 }
@@ -257,9 +262,16 @@ export async function savePlatformAiProvider(input: {
   enabled: boolean;
   mediaModel?: string;
   codingModel?: string;
+  backupKeys?: string[];
 }) {
   const existing = await loadPlatformProvider(input.provider);
   const apiKey = input.apiKey?.trim() || existing?.apiKey;
+  const backupKeys = input.backupKeys === undefined
+    ? existing?.backupKeys ?? []
+    : input.backupKeys
+        .map((key) => key.trim())
+        .filter(Boolean)
+        .slice(0, 8);
   if (input.enabled && !apiKey) {
     throw new AiGatewayError(
       "NOT_CONFIGURED",
@@ -275,6 +287,7 @@ export async function savePlatformAiProvider(input: {
     enabled: input.enabled,
     mediaModel: input.mediaModel?.trim() || undefined,
     codingModel: input.codingModel?.trim() || undefined,
+    backupKeys,
   } satisfies AiProviderConfig;
   await db.execute({
     sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
@@ -350,6 +363,122 @@ export async function generateWithFallback(
   );
 }
 
+export async function saveEncryptedPlatformValue(
+  settingKey: string,
+  value: string,
+): Promise<void> {
+  await db.execute({
+    sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    args: [settingKey, await encryptSecret(value)],
+  });
+}
+
+export async function readEncryptedPlatformValue(
+  settingKey: string,
+): Promise<string | null> {
+  const result = await db.execute({
+    sql: "SELECT value FROM platform_settings WHERE key = ? LIMIT 1",
+    args: [settingKey],
+  });
+  const value = result.rows[0]?.value;
+  if (typeof value !== "string" || !value) return null;
+  try {
+    return await decryptSecret(value);
+  } catch {
+    return null;
+  }
+}
+
+export type PlatformModelCatalog = {
+  groups: Array<{ label: string; models: string[] }>;
+  sources: Array<{
+    provider: AiProviderId;
+    label: string;
+    ok: boolean;
+    count: number;
+    error?: string;
+  }>;
+};
+
+/**
+ * مدل‌های همهٔ کلیدها (اصلی و پشتیبان) را با هم می‌خواند. هر کلید جدا و با
+ * مهلت کوتاه آزموده می‌شود تا یک کلید خراب، فهرست مدل‌ها را خالی یا صفحه را
+ * بی‌پاسخ نکند.
+ */
+export async function listPlatformModelCatalog(): Promise<PlatformModelCatalog> {
+  const providers = (await loadPlatformProviders())
+    .filter((provider) => provider.enabled && provider.apiKey)
+    .sort((left, right) => left.priority - right.priority);
+  const targets = providers.flatMap((provider) =>
+    [provider.apiKey, ...(provider.backupKeys ?? [])].map((apiKey, index) => ({
+      provider,
+      apiKey,
+      keyLabel: index === 0 ? "کلید اصلی" : `کلید ${index + 1}`,
+    })),
+  );
+  const settled = await Promise.all(
+    targets.map(async (target) => {
+      try {
+        const response = await fetch(
+          `${target.provider.baseUrl.replace(/\/+$/, "")}/models`,
+          {
+            headers: { Authorization: `Bearer ${target.apiKey}` },
+            cache: "no-store",
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        if (!response.ok) {
+          return {
+            target,
+            ok: false,
+            models: [] as string[],
+            error:
+              response.status === 401 || response.status === 403
+                ? "این کلید دسترسی ندارد."
+                : `پاسخ ${response.status}`,
+          };
+        }
+        const payload = (await response.json()) as {
+          data?: Array<{ id?: unknown }>;
+        };
+        const models = (payload.data ?? [])
+          .map((model) => model.id)
+          .filter(
+            (id): id is string => typeof id === "string" && id.length > 0,
+          );
+        return { target, ok: true, models, error: undefined };
+      } catch {
+        return {
+          target,
+          ok: false,
+          models: [] as string[],
+          error: "پاسخ نداد یا زمان تمام شد.",
+        };
+      }
+    }),
+  );
+  const groups: PlatformModelCatalog["groups"] = [];
+  const sources: PlatformModelCatalog["sources"] = [];
+  const seen = new Set<string>();
+  for (const item of settled) {
+    const label = `${PROVIDER_DEFAULTS[item.target.provider.id].label} · ${item.target.keyLabel}`;
+    sources.push({
+      provider: item.target.provider.id,
+      label,
+      ok: item.ok,
+      count: item.models.length,
+      error: item.error,
+    });
+    if (!item.ok) continue;
+    const fresh = item.models.filter((model) => !seen.has(model));
+    if (!fresh.length) continue;
+    fresh.forEach((model) => seen.add(model));
+    groups.push({ label, models: fresh });
+  }
+  return { groups, sources };
+}
+
 export async function generateWithPlatformFallback(
   messages: ChatMessage[],
   options: {
@@ -371,32 +500,44 @@ export async function generateWithPlatformFallback(
     );
   }
 
+  // هر کلید جدا امتحان می‌شود؛ یک کلید سوخته نباید دستیار را از کار بیندازد.
+  const candidates = providers.flatMap((provider) =>
+    [provider.apiKey, ...(provider.backupKeys ?? [])].map((apiKey, index) => ({
+      provider,
+      apiKey,
+      label: index === 0 ? provider.id : `${provider.id} (کلید ${index + 1})`,
+    })),
+  );
+  const errors: string[] = [];
   const pinnedModel = options.model?.trim();
   if (pinnedModel) {
-    const provider = providers[0];
-    try {
-      const content = await callProvider(
-        { ...provider, model: pinnedModel },
-        messages,
-        {
-          temperature: options.temperature,
-          maxTokens: options.maxTokens,
-          timeoutMs: options.timeoutMs ?? 45000,
-        },
-      );
-      return { content, provider: provider.id, model: pinnedModel };
-    } catch (error) {
-      // مدل ثابت پاسخ نداد؛ برای اینکه دستیار کلاً از کار نیفتد، مسیر عادی
-      // (مدل‌های پشتیبان) ادامه پیدا می‌کند و علت در لاگ می‌ماند.
-      console.warn(
-        "Pinned master AI model failed; falling back to platform models",
-        error instanceof Error ? error.message : error,
-      );
+    for (const candidate of candidates) {
+      try {
+        const content = await callProvider(
+          { ...candidate.provider, apiKey: candidate.apiKey, model: pinnedModel },
+          messages,
+          {
+            temperature: options.temperature,
+            maxTokens: options.maxTokens,
+            timeoutMs: options.timeoutMs ?? 45000,
+          },
+        );
+        return {
+          content,
+          provider: candidate.provider.id,
+          model: pinnedModel,
+        };
+      } catch (error) {
+        // مدل ثابت پاسخ نداد یا کلید دسترسی نداشت؛ کلید بعدی امتحان می‌شود.
+        errors.push(
+          `${candidate.label}: ${error instanceof Error ? error.message : "خطای نامشخص"}`,
+        );
+      }
     }
   }
 
-  const errors: string[] = [];
-  for (const provider of providers) {
+  for (const candidate of candidates) {
+    const provider = candidate.provider;
     try {
       const selectedModel = options.purpose === "media"
         ? provider.mediaModel
@@ -404,14 +545,18 @@ export async function generateWithPlatformFallback(
           ? provider.codingModel
           : undefined;
       const result = await callProviderWithModelFallback(
-        selectedModel ? { ...provider, model: selectedModel } : provider,
+        {
+          ...provider,
+          apiKey: candidate.apiKey,
+          model: selectedModel || provider.model,
+        },
         messages,
         options,
       );
       return { content: result.content, provider: provider.id, model: result.model };
     } catch (error) {
       errors.push(
-        `${provider.id}: ${error instanceof Error ? error.message : "خطای نامشخص"}`,
+        `${candidate.label}: ${error instanceof Error ? error.message : "خطای نامشخص"}`,
       );
     }
   }
@@ -970,7 +1115,12 @@ async function loadPlatformProvider(
       "تنظیمات سراسری APInex معتبر نیست؛ لطفاً آن را دوباره ذخیره کنید.",
     );
   }
-  return data as AiProviderConfig;
+  const backupKeys = Array.isArray(data.backupKeys)
+    ? data.backupKeys
+        .filter((key): key is string => typeof key === "string" && key.trim().length > 0)
+        .slice(0, 8)
+    : [];
+  return { ...data, backupKeys } as AiProviderConfig;
 }
 
 async function loadPlatformProviders(): Promise<AiProviderConfig[]> {

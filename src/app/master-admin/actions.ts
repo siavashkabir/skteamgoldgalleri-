@@ -39,9 +39,11 @@ import {
   getPlatformProviderForPing,
   detectProviderTemperatureLimit,
   getProviderForPing,
+  listPlatformModelCatalog,
   listProviderModelCatalog,
   pingProvider,
   recordProviderPing,
+  saveEncryptedPlatformValue,
   savePlatformAiProvider,
   saveTenantProvider,
 } from "@/lib/ai-gateway";
@@ -605,6 +607,19 @@ export async function savePlatformAiSettings(
   const mediaModel = readText(formData, "platform_ai_media_model");
   const codingModel = readText(formData, "platform_ai_coding_model");
   const enabled = formData.get("platform_ai_enabled") === "on";
+  const backupKeys = readText(formData, "platform_ai_backup_keys")
+    .split(/\r?\n/)
+    .map((key) => key.trim())
+    .filter(Boolean);
+  if (
+    backupKeys.length > 8 ||
+    backupKeys.some((key) => key.length > 500 || !key.startsWith("sk-apx"))
+  ) {
+    return {
+      error:
+        "عنوان کلیدهای پشتیبان باید با sk-apx شروع شود و حداکثر ۸ کلید باشد.",
+    };
+  }
   if (
     apiKey.length > 500 ||
     (apiKey && !apiKey.startsWith("sk-apx")) ||
@@ -628,6 +643,7 @@ export async function savePlatformAiSettings(
       model,
       mediaModel: mediaModel || undefined,
       codingModel: codingModel || undefined,
+      backupKeys: backupKeys.length ? backupKeys : undefined,
       priority: 0,
       enabled,
     });
@@ -660,6 +676,7 @@ export async function savePlatformAiProviders(
   const rows: Array<{
     provider: PlatformProviderFormId;
     apiKey: string;
+    backupKeys: string[];
     model: string;
     priority: number;
     enabled: boolean;
@@ -672,9 +689,15 @@ export async function savePlatformAiProviders(
     );
     const enabled = formData.get(`platform_${provider}_enabled`) === "on";
     const hasKey = storedHasKey.get(provider) === true;
+    const backupKeys = readText(formData, `platform_${provider}_backup_keys`)
+      .split(/\r?\n/)
+      .map((key) => key.trim())
+      .filter(Boolean);
     if (
       apiKey.length > 500 ||
       model.length > 200 ||
+      backupKeys.length > 8 ||
+      backupKeys.some((key) => key.length > 500) ||
       (enabled && !apiKey && !hasKey) ||
       (enabled && !model) ||
       !Number.isInteger(priority) ||
@@ -686,7 +709,7 @@ export async function savePlatformAiProviders(
           "تنظیمات سرویس‌دهنده‌های دیگر معتبر نیست؛ برای هر سرویس فعال، کلید و مدل لازم است.",
       };
     }
-    rows.push({ provider, apiKey, model, priority, enabled });
+    rows.push({ provider, apiKey, backupKeys, model, priority, enabled });
   }
   try {
     for (const row of rows) {
@@ -695,6 +718,7 @@ export async function savePlatformAiProviders(
         apiKey: row.apiKey || undefined,
         baseUrl: PROVIDER_DEFAULTS[row.provider].baseUrl,
         model: row.model || PROVIDER_DEFAULTS[row.provider].model,
+        backupKeys: row.backupKeys.length ? row.backupKeys : undefined,
         priority: row.priority,
         enabled: row.enabled,
       });
@@ -709,6 +733,43 @@ export async function savePlatformAiProviders(
   }
   revalidatePath("/master-admin");
   return { success: "کلید و مدل سرویس‌دهنده‌های هوش مصنوعی ذخیره شد." };
+}
+
+export async function saveInstagramReaderToken(
+  _previousState: TenantActionState,
+  formData: FormData,
+): Promise<TenantActionState> {
+  await getSuperAdminContext();
+  const token = readText(formData, "instagram_reader_token");
+  if (!token || token.length > 300) {
+    return { error: "توکن خواندن پیج معتبر نیست." };
+  }
+  try {
+    await saveEncryptedPlatformValue("instagram_reader_token", token);
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : "ذخیره توکن ناموفق بود.",
+    };
+  }
+  revalidatePath("/master-admin");
+  return { success: "توکن خواندن پیج اینستاگرام ذخیره شد." };
+}
+
+export async function listAllPlatformAiModels(): Promise<{  groups: Array<{ label: string; models: string[] }>;
+  sources: Array<{ label: string; ok: boolean; count: number; error?: string }>;
+}> {
+  await getSuperAdminContext();
+  const result = await listPlatformModelCatalog();
+  return {
+    groups: result.groups,
+    sources: result.sources.map(({ label, ok, count, error }) => ({
+      label,
+      ok,
+      count,
+      error,
+    })),
+  };
 }
 
 export async function pingPlatformAiProviderById(input: {

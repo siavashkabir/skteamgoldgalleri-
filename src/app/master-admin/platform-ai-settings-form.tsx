@@ -26,6 +26,7 @@ export default function PlatformAiSettingsForm({
   model,
   mediaModel: initialMediaModel,
   codingModel: initialCodingModel,
+  backupKeyCount = 0,
 }: {
   enabled: boolean;
   hasKey: boolean;
@@ -33,6 +34,7 @@ export default function PlatformAiSettingsForm({
   model: string;
   mediaModel: string;
   codingModel: string;
+  backupKeyCount?: number;
 }) {
   const [state, action, pending] = useActionState(savePlatformAiSettings, {});
   const [apiKey, setApiKey] = useState("");
@@ -244,6 +246,21 @@ export default function PlatformAiSettingsForm({
           فعال برای همه فروشگاه‌ها
         </label>
       </div>
+      <label className="mt-4 block text-sm text-[#c5c1b6]">
+        کلیدهای پشتیبان APInex (هر خط یک کلید
+        {backupKeyCount ? ` — ${backupKeyCount} کلید ذخیره شده` : ""})
+        <textarea
+          className={`${inputClass} min-h-20 py-2 font-mono text-xs`}
+          dir="ltr"
+          maxLength={4000}
+          name="platform_ai_backup_keys"
+          placeholder="اختیاری: اگر کلید اصلی از کار افتاد یا سهمیه‌اش تمام شد، این کلیدها به ترتیب امتحان می‌شوند"
+          rows={2}
+        />
+        <span className="mt-1 block text-[11px] leading-5 text-[#77766e]">
+          کلیدهای پشتیبان فقط برای همان سرویس APInex هستند و در فهرست مدل‌ها هم خوانده می‌شوند.
+        </span>
+      </label>
       <label className="mt-4 block text-sm text-[#c5c1b6]">
         نشانی OpenAI-compatible
         <input

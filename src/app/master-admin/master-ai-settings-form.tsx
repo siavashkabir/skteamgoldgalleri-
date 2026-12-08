@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import {
   detectPlatformTemperatureLimit,
-  listPlatformAiModels,
+  listAllPlatformAiModels,
   saveMasterAiSettings,
   type TenantActionState,
 } from "./actions";
@@ -36,34 +36,47 @@ export default function MasterAiSettingsForm({
   settings,
   testModel,
   modelChoices = [],
-  hasCatalog = false,
 }: {
   settings: Settings;
   testModel: string;
   modelChoices?: string[];
-  hasCatalog?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveMasterAiSettings, initialState);
   const [personality, setPersonality] = useState(settings.personality);
   const [modelChoice, setModelChoice] = useState(settings.model);
   const [manualModel, setManualModel] = useState(false);
-  const [catalogModels, setCatalogModels] = useState<string[]>([]);
-  const modelOptions = [
-    ...new Set([...modelChoices, ...catalogModels].filter(Boolean)),
-  ];
+  const [modelGroups, setModelGroups] = useState<
+    Array<{ label: string; models: string[] }>
+  >([]);
+  const [keyStatus, setKeyStatus] = useState<
+    Array<{ label: string; ok: boolean; count: number; error?: string }>
+  >([]);
+  const modelGroupsForSelect = (() => {
+    const groups = modelGroups.map((group) => ({
+      ...group,
+      models: [...group.models],
+    }));
+    const known = new Set(groups.flatMap((group) => group.models));
+    const missing = modelChoices.filter((model) => !known.has(model));
+    if (missing.length) {
+      groups.unshift({ label: "مدل‌های ذخیره‌شده", models: missing });
+    }
+    return groups;
+  })();
 
   useEffect(() => {
-    if (!hasCatalog) return;
     let active = true;
-    void listPlatformAiModels({ apiKey: "", baseUrl: "" })
+    void listAllPlatformAiModels()
       .then((result) => {
-        if (active && result.models.length) setCatalogModels(result.models);
+        if (!active) return;
+        setModelGroups(result.groups);
+        setKeyStatus(result.sources);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [hasCatalog]);
+  }, []);
   const [temperature, setTemperature] = useState(settings.temperature);
   const [temperatureLimitInput, setTemperatureLimitInput] = useState(settings.temperatureLimit.toFixed(1));
   const [detectingLimit, setDetectingLimit] = useState(false);
@@ -138,10 +151,18 @@ export default function MasterAiSettingsForm({
               value={manualModel ? MANUAL_MODEL : modelChoice}
             >
               <option value="">خودکار — مدل گفتگوی سراسری</option>
-              {modelOptions.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
+              {modelChoice &&
+              !modelGroupsForSelect.some((group) => group.models.includes(modelChoice)) ? (
+                <option value={modelChoice}>{modelChoice} · فعلی</option>
+              ) : null}
+              {modelGroupsForSelect.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.models.map((item) => (
+                    <option key={`${group.label}-${item}`} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
               <option value={MANUAL_MODEL}>شناسهٔ دستی مدل…</option>
             </select>
@@ -162,10 +183,26 @@ export default function MasterAiSettingsForm({
             <input name="master_ai_model" type="hidden" value={modelChoice} />
           )}
           <span className="mt-1 block text-[11px] leading-5 text-[#77766e]">
-            مدل دستیار مستر جدا از مدل فروشگاه‌ها انتخاب می‌شود و فهرست از کلیدهای فعال خوانده
-            می‌شود. وقتی مدلی انتخاب شود، دستیار فقط با همان مدل پاسخ می‌دهد؛ اگر پاسخ ندهد،
-            سیستم موقتاً به مدل‌های پشتیبان برمی‌گردد.
+            مدل دستیار مستر جدا از مدل فروشگاه‌ها انتخاب می‌شود. فهرست از همهٔ کلیدهای فعال
+            (اصلی و پشتیبان) خوانده می‌شود. وقتی مدلی انتخاب شود، دستیار فقط با همان مدل پاسخ
+            می‌دهد؛ اگر پاسخ ندهد، سیستم موقتاً به مدل‌های پشتیبان برمی‌گردد.
           </span>
+          <ul className="mt-2 space-y-1 text-[11px] leading-5">
+            {keyStatus.length ? (
+              keyStatus.map((item) => (
+                <li
+                  className={item.ok ? "text-emerald-300/80" : "text-red-300/80"}
+                  key={item.label}
+                >
+                  {item.label}: {item.ok ? `${item.count} مدل` : item.error ?? "پاسخ نداد"}
+                </li>
+              ))
+            ) : (
+              <li className="text-[#77766e]">
+                هنوز کلید فعالی ذخیره نشده است؛ در بخش‌های بالا کلید وارد کن.
+              </li>
+            )}
+          </ul>
         </div>
         <div className="sm:col-span-2">
           <label className="block text-xs text-[#c5c1b6]">

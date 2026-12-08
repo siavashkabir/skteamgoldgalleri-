@@ -16,6 +16,7 @@ export type PlatformProviderRow = {
   priority: number;
   enabled: boolean;
   hasKey: boolean;
+  backupKeyCount: number;
 };
 
 const initialState: TenantActionState = {};
@@ -142,6 +143,20 @@ export default function PlatformAiProvidersForm({
                 </p>
               ) : null}
             </div>
+            <label className="min-w-0 sm:col-span-2 xl:col-span-6">
+              <span className="mb-1 block text-xs text-[#aaa79b]">
+                کلیدهای پشتیبان (هر خط یک کلید
+                {row.backupKeyCount ? ` — ${row.backupKeyCount} کلید ذخیره شده` : ""})
+              </span>
+              <textarea
+                className={textareaClass}
+                dir="ltr"
+                maxLength={4000}
+                name={`platform_${row.provider}_backup_keys`}
+                placeholder="اختیاری: اگر کلید اصلی از کار افتاد، این کلیدها به ترتیب امتحان میشوند"
+                rows={2}
+              />
+            </label>
           </div>
         ))}
       </div>
@@ -165,5 +180,7 @@ export default function PlatformAiProvidersForm({
 
 const inputClass =
   "h-9 w-full rounded-lg border border-white/[0.09] bg-[#10100f] px-2.5 text-xs text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60";
+const textareaClass =
+  "w-full rounded-lg border border-white/[0.09] bg-[#10100f] px-2.5 py-2 text-xs text-[#f5f2e9] outline-none focus:border-[#d6ad56]/60";
 const buttonClass =
   "h-11 rounded-xl bg-[#d6ad56] px-4 text-sm font-semibold text-[#211a0d] disabled:opacity-60";
