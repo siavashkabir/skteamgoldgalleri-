@@ -18,9 +18,9 @@ jobs:
       - name: Decode patch
         run: |
           set -euo pipefail
-          tr -d '\n' < tmp/fix.b64 | base64 -d | gunzip > /tmp/fix.patch
-          test "$(wc -c < /tmp/fix.patch)" -eq 15895
-          grep -c '^diff --git' /tmp/fix.patch
+          tr -d '\n' < tmp/fix2.b64 | base64 -d | gunzip > /tmp/fix2.patch
+          test "$(wc -c < /tmp/fix2.patch)" -eq 3076
+          grep -c '^diff --git' /tmp/fix2.patch
       - name: Reset worktree to main
         run: |
           set -euo pipefail
@@ -29,7 +29,7 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          git apply --whitespace=nowarn /tmp/fix.patch
+          git apply --whitespace=nowarn /tmp/fix2.patch
           git status --short
       - name: Commit and push to main
         run: |
@@ -37,5 +37,5 @@ jobs:
           git config user.name "siavashkabir"
           git config user.email "sk.team.it@gmail.com"
           git add -A
-          git commit -m "feat(ai): retry provider errors, keep master input editable, SK Team identity and animated indicators"
+          git commit -m "fix(ai): answer identity questions with the SK Team sentence only"
           git push origin HEAD:main
