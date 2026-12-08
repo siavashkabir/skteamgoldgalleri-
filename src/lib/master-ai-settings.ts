@@ -68,19 +68,10 @@ export function parseMasterAiSettings(value: unknown): MasterAiSettings {
   // نسخه‌های قدیمی، دو قابلیت «تولید محتوا» و «مقالات» را نداشتند و فرم قدیمی
   // آن‌ها را از تنظیمات حذف می‌کرد. یک‌بار مهاجرت می‌کنیم تا دسترسی مقالات از
   // بین نرود؛ از نسخهٔ ۲ به بعد انتخاب مدیر دست‌نخورده می‌ماند.
-  const legacyCapabilities = new Set<string>([
-    "tenant_settings",
-    "storefront_copy",
-    "theme",
-    "categories",
-    "products",
-  ]);
-  if (
-    Number(data.version) !== 2 &&
-    capabilities.length > 0 &&
-    capabilities.every((item) => legacyCapabilities.has(item))
-  ) {
-    capabilities = [...capabilities, "content_media", "articles"];
+  if (Number(data.version) !== 2) {
+    for (const capability of ["content_media", "articles"] as MasterAiCapability[]) {
+      if (!capabilities.includes(capability)) capabilities.push(capability);
+    }
   }
   const temperature = Number(data.temperature);
   const requestedLimit = Number(data.temperatureLimit);
