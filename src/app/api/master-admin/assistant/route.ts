@@ -24,6 +24,13 @@ import {
   parseMasterAiSettings,
   type MasterAiCapability,
 } from "@/lib/master-ai-settings";
+import {
+  appendMasterAiMessages,
+  loadMasterAiTopics,
+  normalizeTopicScope,
+  parseStoredTopics,
+  saveMasterAiTopics,
+} from "@/lib/master-ai-topics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +43,14 @@ const templates = new Set([
   "tourism",
   "corporate",
 ]);
+const templateLabels: Record<string, string> = {
+  luxury: "لوکس",
+  minimal: "مینیمال",
+  classic: "کلاسیک",
+  medical: "پزشکی و درمانی",
+  tourism: "گردشگری",
+  corporate: "شرکتی",
+};
 const capabilityLabels: Record<MasterAiCapability, string> = {
   tenant_settings: "اطلاعات پایه و تنظیمات نمایش فروشگاه",
   storefront_copy: "متن‌ها و عنوان‌های ویترین و منو",
@@ -43,6 +58,7 @@ const capabilityLabels: Record<MasterAiCapability, string> = {
   categories: "دسته‌بندی‌ها و موضوعات فروشگاه",
   products: "اطلاعات متنی، قیمت و دسته محصول",
   content_media: "تولید متن مقاله، ریلز، توضیح محصول و پاسخ نوبت‌دهی، و تحلیل پیوست تصویری",
+  articles: "ساخت مقالهٔ کامل و جای‌گذاری آن در بخش مقالات سایت",
 };
 const undoKeyPrefix = "master_ai_undo_";
 const mediaTypes = new Map<string, { extension: string; maxBytes: number }>([
@@ -62,8 +78,14 @@ const mediaTypes = new Map<string, { extension: string; maxBytes: number }>([
 
 export async function GET(request: Request) {
   try {
-    await getSuperAdminContext();
-    const tenantId = readId(new URL(request.url).searchParams.get("tenantId"));
+    const admin = await getSuperAdminContext();
+    const url = new URL(request.url);
+    if (url.searchParams.get("topics") === "1") {
+      const scope = normalizeTopicScope(url.searchParams.get("scope"));
+      const topics = await loadMasterAiTopics(admin.userId, scope);
+      return Response.json({ topics });
+    }
+    const tenantId = readId(url.searchParams.get("tenantId"));
     if (!tenantId || !(await readTenant(tenantId))) {
       return Response.json({ undoAvailable: false });
     }
@@ -142,6 +164,13 @@ export async function POST(request: Request) {
     }
     const body = (await request.json()) as Record<string, unknown>;
     const action = typeof body.action === "string" ? body.action : "chat";
+
+    if (action === "topics_save") {
+      const scope = normalizeTopicScope(body.scope);
+      const topics = parseStoredTopics(body.topics);
+      await saveMasterAiTopics(admin.userId, scope, topics);
+      return Response.json({ success: true });
+    }
 
     if (action === "save_instructions") {
       const settings = parseMasterAiSettings(body.settings);
@@ -251,6 +280,14 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
+      if (!Object.keys(overrides).length) {
+        // پیش‌نویس فقط مقاله دارد؛ پیش‌نمایش، خود متن مقاله است نه تغییر ظاهر سایت.
+        const articlePreview = readArticlePreview(proposal);
+        if (!articlePreview.length) {
+          return Response.json({ error: "این پیش‌نویس چیزی برای پیش‌نمایش ندارد." }, { status: 400 });
+        }
+        return Response.json({ success: true, articlePreview });
+      }
       const token = randomUUID();
       const expiresAt = Date.now() + 30 * 60 * 1000;
       await db.execute({
@@ -312,10 +349,25 @@ export async function POST(request: Request) {
       temperature: settings.temperature,
       maxTokens: settings.maxTokens,
       purpose,
+      model: settings.model || undefined,
+      timeoutMs: 45000,
     });
     const parsed = parseAssistantResponse(result.content);
+    const replyText = scrubModelIdentity(parsed.message, settings.assistantName);
+    const topicId = readId(body.topicId);
+    const topicScope = normalizeTopicScope(body.scope);
+    if (topicId) {
+      try {
+        await appendMasterAiMessages(admin.userId, topicScope, topicId, [
+          { role: "user", content: messages[messages.length - 1]?.content ?? "" },
+          { role: "assistant", content: replyText },
+        ]);
+      } catch (persistError) {
+        console.warn("Master AI topic persistence failed", persistError);
+      }
+    }
     return Response.json({
-      message: scrubModelIdentity(parsed.message, settings.assistantName),
+      message: replyText,
       proposal: tenant ? parsed.proposal : null,
       provider: result.provider,
       model: result.model,
@@ -323,6 +375,13 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof AiGatewayError) {
       return Response.json({ error: error.message, code: error.code }, { status: 503 });
+    }
+    const digest = (error as { digest?: unknown } | null)?.digest;
+    if (digest === "NEXT_NOT_FOUND") {
+      return Response.json(
+        { error: "نشست مدیریتی معتبر نیست. یک بار از حساب خارج و دوباره وارد شو.", code: "AUTH" },
+        { status: 403 },
+      );
     }
     console.error("Master Admin assistant failed", error);
     return Response.json({ error: "پاسخ‌گویی دستیار مستر فعلاً امکان‌پذیر نیست." }, { status: 500 });
@@ -351,16 +410,18 @@ function buildSystemPrompt(
       ? "وقتی فروشگاه هدف انتخاب شده، به داده‌های همین فروشگاه (نام، دامنه، محصولات، دسته‌بندی‌ها، پوسته، چیدمان و ماژول‌ها) دسترسی کامل داری و هرگز نگو به فروشگاه یا اطلاعات آن دسترسی نداری. فقط مرورگر زنده و دیدن ظاهر صفحه را نداری؛ برای بررسی ظاهری از مدیر اسکرین‌شات بخواه (تصویر پیوست را می‌توانی بخوانی) و در همان حال برای اصلاح چیدمان از theme.layout استفاده کن."
       : "فروشگاه هدف انتخاب نشده است؛ اگر کاربر درباره یک فروشگاه یا سایت خاص می‌پرسد، از او بخواه ابتدا همان فروشگاه را از فهرست انتخاب کند و ادعا نکن اطلاعات فروشگاه‌ها را داری.",
     "اگر شکایت کاربر درباره به‌هم‌ریختگی نسخه موبایل، اندازه‌ها، منو یا ترتیب بخش‌ها بود، به‌جای پاسخ فنی، راه‌حل‌های مجاز چیدمان را پیشنهاد کن: theme.layout.mobileMenuStyle=«list» و mobileMenuColumns=۱ برای منوی تک‌ستونی، theme.layout.nav.mobileMenu=«always» برای نمایش همیشگی منوی همبرگری، headerDensity=«compact» برای هدر جمع‌وجورتر، heroSize برای کوچک‌کردن متن هیرو، و sectionOrder برای جابه‌جایی یا hiddenSections برای پنهان‌کردن بخش‌های شلوغ. محدودیت‌های واقعی (مثل تغییر CSS یا عرض قالب) را صریح بگو و از مدیر اسکرین‌شات موبایل بخواه.",
-    `حوزه‌های مجاز: ${capabilities.join("، ") || "هیچ‌کدام"}. خارج از این حوزه‌ها فقط توضیح بده و عملیات پیشنهاد نکن.`,
+    `حوزه‌های مجاز: ${capabilities.join("، ") || "هیچ‌کدام"}. خارج از این حوزه‌ها فقط توضیح بده و عملیات پیشنهاد نکن.`, `قالب‌های سایت فقط و فقط یکی از این شناسه‌ها هستند: ${Object.entries(templateLabels).map(([id, label]) => `${id} (${label})`).join("، ")}. هرگز نام قالب دیگری نساز و اگر قالب دلخواه در این فهرست نیست، همان نزدیک‌ترین قالب موجود را با توضیح پیشنهاد بده.`,
+    "اگر فروشگاه هدف انتخاب شده است، تو به نام، توضیحات، متن‌های ویترین، رنگ و پوسته، چیدمان، منوها، دسته‌بندی‌ها، محصولات و مقالات همین فروشگاه دسترسی داری و تغییر آن‌ها را پیشنهاد می‌دهی. هرگز نگو «دسترسی ندارم» یا «نمی‌توانم»؛ تنها محدودیت واقعی‌ات دیدن ظاهر زندهٔ سایت است. اگر ابزاری نداری، صریح بگو کدام راه جایگزین هست، نه اینکه دسترسی را انکار کنی.",
     `کلیدهای مجاز متن سایت (theme.copy) فقط این‌ها هستند: ${copyKeys}.`,
     `راهنمای کلیدهای متن: ${copyLabels}.`,
     "در برچسب منو و متن‌های سایت می‌توانی ایموجی مناسب (مثل 🛍️ ✨ 📞 🎁 ⭐) را در ابتدا یا انتهای متن بگذاری؛ اما برچسب منو حداکثر ۲۴ نویسه باشد، بدون HTML و بدون خط جدید. برای هر بخش سایت که متنش بین کلیدهای بالا نیست، بگو از بخش تنظیمات همان صفحه ویرایش شود.",
-    "اگر کاربر محتوای مقاله، ریلز، توضیح محصول، پاسخ منشی یا متن نوبت‌دهی خواست، متن آمادهٔ انتشار را بنویس (با عنوان، متن اصلی، کپشن/هشتگ یا متن جایگزین تصویر) و در همان پیام تحویل بده؛ برای ذخیرهٔ آن پیش‌نویس نساز چون ابزار ذخیرهٔ مقاله/ریلز در اختیار تو نیست. متن را به‌صورت آمادهٔ کپی و بدون ادعای بررسی زنده ارائه کن.",
+    "اگر کاربر گفت مقاله بساز و در سایت بگذارد، مقالهٔ کامل فارسی (عنوان، متن ساختاریافته با تیترها، نتیجه‌گیری) بنویس و آن را در فیلد articles همین پیش‌نویس برگردان تا مدیر پیش‌نمایش ببیند و با تأیید خودش در بخش مقالات سایت ذخیره/منتشر شود. هیچ‌گاه نگو ابزار جای‌گذاری مقاله را نداری و هیچ‌گاه مقاله را فقط در چت رها نکن.",
+    "برای ریلز، توضیح محصول، پاسخ منشی یا متن نوبت‌دهی که جایگاه ذخیره در پیش‌نویس ندارد، متن آمادهٔ انتشار را در همان پیام بنویس و بگو در کدام بخش پنل فروشگاه می‌تواند ذخیره شود؛ دربارهٔ مقاله هرگز این کار را نکن و همیشه از articles استفاده کن.",
     "هیچ تغییری بدون پیش‌نمایش و تأیید نهایی مدیر اعمال نمی‌شود؛ اگر مدیر پیش‌نمایش را ندیده، اول پیش‌نمایش را پیشنهاد کن. اگر مدیر تصویر یا اسکرین‌شات فرستاد، آن را تحلیل کن و دقیقاً بگو کدام کلید متن، رنگ یا بخش چیدمان مسئول آن ظاهر است.",
     "هر درخواست تغییردهنده را ابتدا به صورت پیش‌نویس ارائه کن. هیچ تغییری را خودت ذخیره نکن. برای داده‌های نامعلوم سؤال بپرس؛ قیمت، موجودی، مشخصات، اطلاعات مالک یا اطلاعات حقوقی را حدس نزن.",
     "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر پیش‌نویس قبلی وجود ندارد و کاربر فقط سؤال دارد، proposal را null بگذار.",
     "اگر پیش‌نویس فعلی ارائه شده و کاربر می‌خواهد آن را اصلاح کند، نسخهٔ کاملِ به‌روزشده را در proposal برگردان؛ تغییرهای قبلی را که کاربر نخواسته عوض شوند حفظ کن. اگر پاسخ تازه proposal ندارد، پیش‌نویس قبلی باید در رابط باقی بماند. پیش‌نویس موجود هنوز اعمال یا ذخیره نشده است.",
-    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلید متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
+    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلید متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}], \"articles\": [{\"title\": رشته, \"content\": رشته (متن کامل مقاله), \"slug\"?: رشته, \"isPublished\"?: boolean, \"coverImage\"?: رشته}]}. هیچ فیلد دیگری نساز.",
     "برای تغییر رنگ پوسته، کدهای هگز را مستقیماً در فیلدهای theme (primary, background, text, accent, card, surface, muted, border) قرار بده؛ سامانه به‌طور خودکار پوسته را از حالت پیش‌فرض قالب به حالت اختصاصی تبدیل می‌کند. برای تغییر ساختار و چیدمان صفحه (ترتیب بخش‌ها، پنهان‌کردن بخش، سبک و ترتیب منوی همبرگری، تراز و اندازهٔ متن هیرو) فقط و فقط از فیلد theme.layout با همان مقادیر مجاز همان شکل استفاده کن. برای بازچینش، فهرست کامل sectionOrder را به ترتیب دلخواه بده. هرگز CSS، HTML، کلاس، فایل، کامپوننت یا کد نساز و ساختاری خارج از این فیلدها پیشنهاد نکن؛ چیدمان بخش‌های دیگر سایت خودکار حفظ می‌شود.",
     "برای منوهای سایت (نام آیتم‌ها مثل «مقالات» یا «ریلز»، ترتیب، پنهان‌کردن و دکمهٔ منوی همبرگری) فقط از theme.layout.nav استفاده کن: تغییر نام با {\"items\":[{\"id\":\"articles\",\"label\":\"بلاگ\"}]}، پنهان‌کردن با {\"items\":[{\"id\":\"reels\",\"visible\":false}]}، بازگرداندن نام پیش‌فرض با \"label\":null، ترتیب دلخواه با {\"order\":[...]} و روشن‌کردن دایمی منوی همبرگری با {\"mobileMenu\":\"always\"} (حذف آن با \"never\"). آیتمی که ماژولش در فروشگاه فعال نیست نمایش داده نمی‌شود و آیتمی خارج از این فهرست مجاز وجود ندارد؛ پس چیزی خارج از آن پیشنهاد نکن.",
     "برای ساخت محصول جدید، نام و قیمت باید صریحاً معلوم باشد؛ اگر قیمت معلوم نیست پیشنهاد نده و سؤال کن. محصول جدید به‌طور پیش‌فرض پنهان می‌ماند تا مدیر تصمیم بگیرد نمایش داده شود.",
@@ -383,13 +444,13 @@ async function readTenant(tenantId: string) {
   const row = result.rows[0];
   if (!row) return null;
   const categories = await db.execute({
-    sql: `SELECT id, name, parent_id FROM categories
-          WHERE tenant_id = ? ORDER BY name LIMIT 40`,
+    sql: `SELECT id, name, parent_id           FROM categories
+          WHERE tenant_id = ? ORDER BY name LIMIT 24`,
     args: [tenantId],
   });
   const products = await db.execute({
     sql: `SELECT id, name, description, price, category_id, is_visible
-          FROM products WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 15`,
+          FROM products WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 10`,
     args: [tenantId],
   });
   let enabledModules: unknown = [];
@@ -420,7 +481,7 @@ async function readTenant(tenantId: string) {
       description:
         item.description == null
           ? ""
-          : String(item.description).slice(0, 400),
+          : String(item.description).slice(0, 200),
       price: item.price == null ? null : Number(item.price),
       categoryId: item.category_id == null ? null : String(item.category_id),
       isVisible: Number(item.is_visible) === 1,
@@ -445,7 +506,7 @@ type MasterMediaAttachment = {
 type MasterChatMessage = ChatMessage & { content: string; attachments?: MasterMediaAttachment[] };
 
 function readMessages(value: unknown): MasterChatMessage[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 12) return null;
+  if (!Array.isArray(value) || value.length < 1 || value.length > 24) return null;
   const messages: MasterChatMessage[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
@@ -472,7 +533,7 @@ function readMessages(value: unknown): MasterChatMessage[] | null {
       (role !== "user" && role !== "assistant") ||
       typeof content !== "string" ||
       (!content.trim() && !attachments?.length) ||
-      content.length > 6000
+      content.length > 8000
     ) return null;
     messages.push({ role, content: content.trim(), ...(attachments?.length ? { attachments } : {}) });
   }
@@ -518,24 +579,65 @@ async function toAiMessages(
   return output;
 }
 
-function parseAssistantResponse(content: string) {
-  const match = content.match(/\{[\s\S]*\}/);
-  if (!match) return { message: content.slice(0, 8000), proposal: null };
-  try {
-    const value = JSON.parse(match[0]) as Record<string, unknown>;
-    return {
-      message:
-        typeof value.message === "string" && value.message.trim()
-          ? value.message.trim().slice(0, 8000)
-          : "پاسخ آماده شد.",
-      proposal:
-        value.proposal && typeof value.proposal === "object" && !Array.isArray(value.proposal)
-          ? value.proposal
-          : null,
-    };
-  } catch {
-    return { message: content.slice(0, 8000), proposal: null };
+/**
+ * پاسخ مدل باید JSON باشد، اما مدل‌های ضعیف گاهی متن یا code fence اضافه
+ * می‌کنند. پیش از این regex حریص کل متن را به‌عنوان یک JSON می‌گرفت و با شکست
+ * تجزیه، همهٔ متن خام به کاربر نشان داده می‌شد. این نسخه همهٔ آبجکت‌های متوازن
+ * را امتحان می‌کند و فقط آن‌هایی را می‌پذیرد که کلید message دارند.
+ */
+function extractJsonObjects(content: string): string[] {
+  const found: string[] = [];
+  for (let start = 0; start < content.length; start += 1) {
+    if (content[start] !== "{") continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = start; index < content.length; index += 1) {
+      const char = content[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') inString = true;
+      else if (char === "{") depth += 1;
+      else if (char === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          found.push(content.slice(start, index + 1));
+          start = index;
+          break;
+        }
+      }
+    }
   }
+  return found;
+}
+
+function parseAssistantResponse(content: string) {
+  const cleaned = content.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").trim();
+  const candidates = extractJsonObjects(cleaned).sort((left, right) => right.length - left.length);
+  for (const candidate of candidates) {
+    try {
+      const value = JSON.parse(candidate) as Record<string, unknown>;
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      if (typeof value.message !== "string" && value.proposal === undefined) continue;
+      return {
+        message:
+          typeof value.message === "string" && value.message.trim()
+            ? value.message.trim().slice(0, 8000)
+            : "پاسخ آماده شد.",
+        proposal:
+          value.proposal && typeof value.proposal === "object" && !Array.isArray(value.proposal)
+            ? value.proposal
+            : null,
+      };
+    } catch {
+      continue;
+    }
+  }
+  return { message: cleaned.slice(0, 8000), proposal: null };
 }
 
 function computePreviewOverrides(
@@ -551,7 +653,8 @@ function computePreviewOverrides(
       ? (p.tenant as Record<string, unknown>)
       : null;
   if (!tenantChanges) {
-    throw new Error("پیش‌نویس تغییر فروشگاهی ندارد.");
+    // پیش‌نویس مقاله‌ای ممکن است هیچ تغییر فروشگاهی نداشته باشد.
+    return {};
   }
   const oldTheme = parseThemeSettings(tenant?.themeSettings ?? DEFAULT_THEME_SETTINGS);
   const overrides: Record<string, unknown> = {};
@@ -590,9 +693,6 @@ function computePreviewOverrides(
     }
     overrides.theme = parseThemeSettings(next);
   }
-  if (Object.keys(overrides).length === 0) {
-    throw new Error("هیچ تغییری برای پیش‌نمایش وجود ندارد.");
-  }
   return overrides;
 }
 
@@ -605,13 +705,16 @@ function assertAllowedCapabilities(value: unknown, capabilities: MasterAiCapabil
     throw new Error("پیش‌نویس تغییر معتبر نیست.");
   }
   const proposal = value as Record<string, unknown>;
-  rejectUnknownKeys(proposal, new Set(["tenant", "categories", "products"]));
+  rejectUnknownKeys(proposal, new Set(["tenant", "categories", "products", "articles"]));
   const allowed = new Set(capabilities);
   if (proposal.categories !== undefined && !allowed.has("categories")) {
     throw new Error("دسترسی به دسته‌بندی‌ها در تنظیمات دستیار خاموش است.");
   }
   if (proposal.products !== undefined && !allowed.has("products")) {
     throw new Error("دسترسی به محصولات در تنظیمات دستیار خاموش است.");
+  }
+  if (proposal.articles !== undefined && !allowed.has("articles")) {
+    throw new Error("دسترسی به مقالات سایت در تنظیمات دستیار خاموش است.");
   }
   if (proposal.tenant !== undefined) {
     if (!proposal.tenant || typeof proposal.tenant !== "object" || Array.isArray(proposal.tenant)) {
@@ -642,11 +745,12 @@ async function applyProposal(tenantId: string, value: unknown) {
     throw new Error("پیش‌نویس تغییر معتبر نیست.");
   }
   const proposal = value as Record<string, unknown>;
-  rejectUnknownKeys(proposal, new Set(["tenant", "categories", "products"]));
+  rejectUnknownKeys(proposal, new Set(["tenant", "categories", "products", "articles"]));
   const before = await captureMutationState(tenantId, proposal);
   const summary: string[] = [];
   const createdCategoryIds: string[] = [];
   const createdProductIds: string[] = [];
+  const createdArticleIds: string[] = [];
   if (proposal.tenant !== undefined) {
     summary.push(await applyTenantChanges(tenantId, proposal.tenant));
   }
@@ -660,6 +764,11 @@ async function applyProposal(tenantId: string, value: unknown) {
     summary.push(...result.summary);
     createdProductIds.push(...result.createdIds);
   }
+  if (proposal.articles !== undefined) {
+    const result = await applyArticleChanges(tenantId, proposal.articles);
+    summary.push(...result.summary);
+    createdArticleIds.push(...result.createdIds);
+  }
   if (!summary.length) throw new Error("پیش‌نویس تغییر قابل اعمالی ندارد.");
   const after = await captureMutationState(tenantId, proposal, createdCategoryIds, createdProductIds);
   await db.execute({
@@ -667,7 +776,7 @@ async function applyProposal(tenantId: string, value: unknown) {
           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     args: [
       `${undoKeyPrefix}${tenantId}`,
-      JSON.stringify({ tenantId, createdAt: Date.now(), proposal, createdCategoryIds, createdProductIds, before, after, summary }),
+      JSON.stringify({ tenantId, createdAt: Date.now(), proposal, createdCategoryIds, createdProductIds, createdArticleIds, before, after, summary }),
     ],
   });
   return summary;
@@ -891,6 +1000,94 @@ async function applyProductChanges(tenantId: string, value: unknown) {
   return { summary: summaries, createdIds };
 }
 
+type ArticlePreview = { title: string; content: string; isPublished: boolean };
+
+function readArticlePreview(value: unknown): ArticlePreview[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const list = (value as Record<string, unknown>).articles;
+  if (!Array.isArray(list)) return [];
+  const output: ArticlePreview[] = [];
+  for (const raw of list.slice(0, 5)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const item = raw as Record<string, unknown>;
+    if (typeof item.title !== "string" || typeof item.content !== "string") continue;
+    output.push({
+      title: item.title.trim().slice(0, 200),
+      content: item.content.slice(0, 30000),
+      isPublished: item.isPublished === true,
+    });
+  }
+  return output;
+}
+
+function articleSlug(value: string) {
+  const normalized = value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return normalized.slice(0, 90) || `article-${Date.now()}`;
+}
+
+async function applyArticleChanges(tenantId: string, value: unknown) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 5) {
+    throw new Error("فهرست مقالات معتبر نیست (حداکثر ۵ مقاله در هر پیش‌نویس).");
+  }
+  const summaries: string[] = [];
+  const createdIds: string[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("مقالهٔ پیشنهادی معتبر نیست.");
+    }
+    const item = raw as Record<string, unknown>;
+    rejectUnknownKeys(item, new Set(["title", "content", "slug", "isPublished", "coverImage"]));
+    if (typeof item.title !== "string") throw new Error("عنوان مقاله لازم است.");
+    if (typeof item.content !== "string") throw new Error("متن مقاله لازم است.");
+    const title = item.title.trim();
+    const content = item.content.trim();
+    if (title.length < 3 || title.length > 200) throw new Error("عنوان مقاله باید بین ۳ تا ۲۰۰ نویسه باشد.");
+    if (content.length < 40) throw new Error("متن مقاله خیلی کوتاه است؛ مقالهٔ کامل بنویس.");
+    if (content.length > 30000) throw new Error("متن مقاله بیش از حد طولانی است.");
+    if (item.isPublished !== undefined && typeof item.isPublished !== "boolean") {
+      throw new Error("وضعیت انتشار مقاله معتبر نیست.");
+    }
+    let coverImage: string | null = null;
+    if (item.coverImage !== undefined && item.coverImage !== null) {
+      if (typeof item.coverImage !== "string" || item.coverImage.length > 600) {
+        throw new Error("نشانی تصویر مقاله معتبر نیست.");
+      }
+      coverImage = item.coverImage.trim() || null;
+    }
+    const requestedSlug = typeof item.slug === "string" && item.slug.trim()
+      ? item.slug.trim()
+      : title;
+    let slug = articleSlug(requestedSlug);
+    for (let attempt = 2; attempt < 40; attempt += 1) {
+      const exists = await db.execute({
+        sql: "SELECT 1 FROM articles WHERE tenant_id = ? AND slug = ? LIMIT 1",
+        args: [tenantId, slug],
+      });
+      if (!exists.rows.length) break;
+      slug = `${articleSlug(requestedSlug)}-${attempt}`;
+    }
+    const id = randomUUID();
+    const isPublished = item.isPublished === true ? 1 : 0;
+    await db.execute({
+      sql: `INSERT INTO articles (id, tenant_id, title, slug, content, cover_image, is_published, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      args: [id, tenantId, title, slug, content, coverImage, isPublished],
+    });
+    createdIds.push(id);
+    summaries.push(
+      isPublished
+        ? `مقالهٔ «${title}» ساخته و منتشر شد`
+        : `مقالهٔ «${title}» به‌صورت پیش‌نویس ذخیره شد`,
+    );
+  }
+  return { summary: summaries, createdIds };
+}
+
 type MutationState = {
   tenant: Record<string, unknown> | null;
   categories: Record<string, Record<string, unknown> | null>;
@@ -985,6 +1182,9 @@ async function rollbackLastChange(tenantId: string) {
   const createdProductIds = Array.isArray(record.createdProductIds)
     ? record.createdProductIds.filter((id): id is string => typeof id === "string")
     : [];
+  const createdArticleIds = Array.isArray(record.createdArticleIds)
+    ? record.createdArticleIds.filter((id): id is string => typeof id === "string")
+    : [];
   const before = record.before as MutationState;
   const after = record.after as MutationState;
   const current = await captureMutationState(
@@ -1010,6 +1210,10 @@ async function rollbackLastChange(tenantId: string) {
     if (children.rows.length || products.rows.length) {
       throw new Error("یکی از دسته‌بندی‌های ساخته‌شده اکنون زیرمجموعه یا محصول دارد؛ بازگردانی امن نیست.");
     }
+  }
+
+  for (const id of createdArticleIds) {
+    await db.execute({ sql: "DELETE FROM articles WHERE id = ? AND tenant_id = ?", args: [id, tenantId] });
   }
 
   const beforeState = before as MutationState;

@@ -25,6 +25,7 @@ const getNavigation = (businessType: string) => [
   { href: "/admin/customers", label: getAdminMenuPreset(businessType).customers, icon: "♙", module: "ecommerce" },
   { href: "/admin/messages", label: "پیام‌های مشتریان", icon: "◌", module: "ai" },
   { href: "/admin/ai-studio", label: "استودیو هوش مصنوعی", icon: "✦", module: "ai" },
+  { href: "/admin/ai-settings", label: "اتصال هوش مصنوعی", icon: "✧", module: "ai" },
   { href: "/admin/custom-orders", label: "سفارش اختصاصی", icon: "✧", module: "gallery" },
   { href: "/admin/settings", label: "تنظیمات فروشگاه", icon: "⚙" },
   { href: "/admin/coupons", label: "کدهای تخفیف", icon: "٪", module: "coupons" },

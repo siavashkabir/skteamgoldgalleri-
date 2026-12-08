@@ -655,6 +655,7 @@ export async function saveMasterAiSettings(
   const temperature = Number(readText(formData, "master_ai_temperature"));
   const temperatureLimit = Number(readText(formData, "master_ai_temperature_limit"));
   const maxTokens = Number(readText(formData, "master_ai_max_tokens"));
+  const model = readText(formData, "master_ai_model").slice(0, 120);
   const selectedCapabilities = formData
     .getAll("master_ai_capability")
     .filter((item): item is string => typeof item === "string");
@@ -674,6 +675,7 @@ export async function saveMasterAiSettings(
 
   const settings = parseMasterAiSettings({
     enabled: formData.get("master_ai_enabled") === "on",
+    model,
     assistantName,
     personality,
     instructions,

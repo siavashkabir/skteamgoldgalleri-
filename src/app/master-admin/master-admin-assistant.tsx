@@ -24,7 +24,10 @@ type Proposal = {
   tenant?: Record<string, unknown>;
   categories?: Array<Record<string, unknown>>;
   products?: Array<Record<string, unknown>>;
+  articles?: Array<Record<string, unknown>>;
 };
+
+type ArticlePreviewItem = { title: string; content: string; isPublished: boolean };
 
 type Props = {
   tenants?: TenantOption[];
@@ -80,6 +83,7 @@ export default function MasterAdminAssistant({
 }: Props) {
   const [selectedTenantId, setSelectedTenantId] = useState(fixedTenantId ?? "");
   const [generalChat, setGeneralChat] = useState(false);
+  const topicScope = lockedTenant && fixedTenantId ? `locked:${fixedTenantId}` : "main";
   const [topics, setTopics] = useState<ChatTopic[]>([]);
   const [activeTopicId, setActiveTopicId] = useState("");
   const [topicsReady, setTopicsReady] = useState(false);
@@ -94,37 +98,89 @@ export default function MasterAdminAssistant({
   const [notice, setNotice] = useState("");
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [articlePreview, setArticlePreview] = useState<ArticlePreviewItem[]>([]);
   const [previewPending, setPreviewPending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  function applyTopic(topic: ChatTopic) {
+    setActiveTopicId(topic.id);
+    setMessages(topic.messages);
+    setSelectedTenantId(topic.tenantId || "");
+    setGeneralChat(Boolean(topic.generalChat));
+    setProposal(null);
+    setAttachments([]);
+    setArticlePreview([]);
+    setPreviewUrl("");
+  }
+
+  async function persistTopics(next: ChatTopic[]) {
+    try {
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "topics_save", scope: topicScope, topics: next }),
+      });
+    } catch {
+      console.warn("Master Admin topics could not be saved on the server.");
+    }
+  }
+
   useEffect(() => {
-    if (lockedTenant) return;
+    // تاریخچهٔ گفتگو روی سرور ذخیره می‌شود؛ localStorage فقط نسخهٔ پشتیبان است.
+    let active = true;
     const timer = window.setTimeout(() => {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(topicsStorageKey) ?? "[]") as ChatTopic[];
-        if (Array.isArray(parsed) && parsed.length && parsed.every((topic) => topic && typeof topic.id === "string" && Array.isArray(topic.messages))) {
-          setTopics(parsed);
-          const active = parsed.find((topic) => topic.id === localStorage.getItem(`${topicsStorageKey}:active`)) ?? parsed[0];
-          setActiveTopicId(active.id);
-          setMessages(active.messages);
-          setSelectedTenantId(active.tenantId || "");
-          setGeneralChat(Boolean(active.generalChat));
-        } else {
-          const initial: ChatTopic = { id: crypto.randomUUID(), title: "موضوع جدید", tenantId: "", generalChat: false, messages: [], updatedAt: Date.now() };
-          setTopics([initial]);
-          setActiveTopicId(initial.id);
+      const useFallback = () => {
+        let next: ChatTopic[] = [];
+        if (!lockedTenant) {
+          try {
+            const parsed = JSON.parse(localStorage.getItem(topicsStorageKey) ?? "[]") as ChatTopic[];
+            if (Array.isArray(parsed)) {
+              next = parsed.filter((topic) => topic && typeof topic.id === "string" && Array.isArray(topic.messages));
+            }
+          } catch {
+            next = [];
+          }
         }
-      } catch {
-        localStorage.removeItem(topicsStorageKey);
-        const initial: ChatTopic = { id: crypto.randomUUID(), title: "موضوع جدید", tenantId: "", generalChat: false, messages: [], updatedAt: Date.now() };
-        setTopics([initial]);
-        setActiveTopicId(initial.id);
-      }
-      setTopicsReady(true);
+        if (!next.length) {
+          next = [{ id: crypto.randomUUID(), title: "موضوع جدید", tenantId: fixedTenantId ?? "", generalChat: false, messages: [], updatedAt: Date.now() }];
+        }
+        setTopics(next);
+        const preferred = !lockedTenant
+          ? next.find((topic) => topic.id === localStorage.getItem(`${topicsStorageKey}:active`))
+          : undefined;
+        applyTopic(preferred ?? next[0]);
+        setTopicsReady(true);
+        void persistTopics(next);
+      };
+      fetch(`${endpoint}?topics=1&scope=${encodeURIComponent(topicScope)}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data: { topics?: ChatTopic[] } | null) => {
+          if (!active) return;
+          const remote = Array.isArray(data?.topics)
+            ? data!.topics!.filter((topic) => topic && typeof topic.id === "string" && Array.isArray(topic.messages))
+            : [];
+          if (!remote.length) {
+            useFallback();
+            return;
+          }
+          setTopics(remote);
+          const preferred = !lockedTenant
+            ? remote.find((topic) => topic.id === localStorage.getItem(`${topicsStorageKey}:active`))
+            : undefined;
+          applyTopic(preferred ?? remote[0]);
+          setTopicsReady(true);
+        })
+        .catch(() => {
+          if (active) useFallback();
+        });
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [lockedTenant]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixedTenantId, lockedTenant, topicScope]);
 
   useEffect(() => {
     if (lockedTenant || !topicsReady || !activeTopicId) return;
@@ -137,14 +193,19 @@ export default function MasterAdminAssistant({
   }, [activeTopicId, generalChat, lockedTenant, messages, selectedTenantId, topicsReady]);
 
   useEffect(() => {
-    if (lockedTenant || !topicsReady) return;
+    if (!topicsReady) return;
     try {
       localStorage.setItem(topicsStorageKey, JSON.stringify(topics));
       localStorage.setItem(`${topicsStorageKey}:active`, activeTopicId);
     } catch {
       console.warn("Master Admin chat topics could not be saved in local storage.");
     }
-  }, [activeTopicId, lockedTenant, topics, topicsReady]);
+    const timer = window.setTimeout(() => {
+      void persistTopics(topics);
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTopicId, topics, topicsReady]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -199,7 +260,9 @@ export default function MasterAdminAssistant({
         body: JSON.stringify({
           action: "chat",
           tenantId: requestTenantId || null,
-          messages: next.slice(-12),
+          topicId: activeTopicId || null,
+          scope: topicScope,
+          messages: next.slice(-24),
           ...(proposal ? { currentProposal: proposal } : {}),
         }),
       });
@@ -324,6 +387,7 @@ export default function MasterAdminAssistant({
       setMessages((current) => [...current, { role: "assistant", content: "تغییرهای تأییدشده ذخیره شدند. اگر نتیجه مناسب نبود، می‌توانی آخرین تغییر AI را برگردانی." }]);
       setProposal(null);
       setPreviewUrl("");
+      setArticlePreview([]);
       setUndoAvailable(true);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "اعمال تغییرها ناموفق بود.");
@@ -343,8 +407,20 @@ export default function MasterAdminAssistant({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "preview", tenantId: selectedTenantId, proposal }),
       });
-      const data = await response.json() as { error?: string; previewUrl?: string };
-      if (!response.ok || !data.previewUrl) throw new Error(data.error || "ساخت پیش‌نمایش ناموفق بود.");
+      const data = await response.json() as {
+        error?: string;
+        previewUrl?: string;
+        articlePreview?: ArticlePreviewItem[];
+      };
+      if (!response.ok) throw new Error(data.error || "ساخت پیش‌نمایش ناموفق بود.");
+      if (data.articlePreview?.length) {
+        setArticlePreview(data.articlePreview);
+        setPreviewUrl("");
+        setNotice("پیش‌نمایش مقاله آماده شد؛ متن را ببین و اگر اوکی بود «تأیید و اعمال» را بزن.");
+        return;
+      }
+      if (!data.previewUrl) throw new Error(data.error || "ساخت پیش‌نمایش ناموفق بود.");
+      setArticlePreview([]);
       setPreviewUrl(data.previewUrl);
       setNotice("پیش‌نمایش واقعی آماده شد؛ در قاب زیر آن را ببین و اگر اوکی بود «تأیید و اعمال» را بزن.");
     } catch (requestError) {
@@ -791,9 +867,10 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
     border: "حاشیه",
     categories: "دسته‌بندی‌ها",
     products: "محصولات",
+    articles: "مقالات سایت",
   };
   const [copied, setCopied] = useState(false);
-  const count = Object.keys(proposal.tenant ?? {}).length + (proposal.categories?.length ?? 0) + (proposal.products?.length ?? 0);
+  const count = Object.keys(proposal.tenant ?? {}).length + (proposal.categories?.length ?? 0) + (proposal.products?.length ?? 0) + (proposal.articles?.length ?? 0);
   const rawTheme = proposal.tenant?.theme;
   const themePatch = rawTheme && typeof rawTheme === "object" && !Array.isArray(rawTheme)
     ? rawTheme as Record<string, unknown>
@@ -850,6 +927,31 @@ function ProposalPreview({ proposal, baseTheme }: { proposal: Proposal; baseThem
       </div>
 
       <div className="max-h-[min(58vh,480px)] space-y-3 overflow-y-auto overscroll-contain pr-1">
+        {proposal.articles?.length ? (
+          <div className="space-y-2 rounded-lg bg-black/20 p-3">
+            <p className="text-[10px] font-semibold text-[#e2c16d]">
+              {proposal.articles.length.toLocaleString("fa-IR")} مقالهٔ پیشنهادی
+            </p>
+            {proposal.articles.map((raw, index) => {
+              const title = typeof raw.title === "string" ? raw.title : `مقالهٔ ${index + 1}`;
+              const content = typeof raw.content === "string" ? raw.content : "";
+              const publish = raw.isPublished === true;
+              return (
+                <details className="rounded-lg border border-white/[0.08] bg-[#10100f] p-2" key={`${index}-${title}`} open={index === 0}>
+                  <summary className="cursor-pointer text-[11px] font-medium text-[#d8d3c6]">
+                    {title}{" "}
+                    <span className="text-[9px] text-[#969387]">
+                      {publish ? "· منتشر می‌شود" : "· پیش‌نویس (منتشر نمی‌شود)"}
+                    </span>
+                  </summary>
+                  <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px] leading-5 text-[#aaa79b]">
+                    {content || "متن مقاله خالی است."}
+                  </p>
+                </details>
+              );
+            })}
+          </div>
+        ) : null}
         {themeChange ? (
           <div className="overflow-hidden rounded-xl border shadow-sm" style={{ backgroundColor: palette.background, borderColor: palette.border, color: palette.text }}>
             <div className="flex items-center justify-between border-b px-3 py-2" style={{ backgroundColor: palette.surface, borderColor: palette.border }}>

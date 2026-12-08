@@ -330,7 +330,14 @@ export async function generateWithFallback(
 
 export async function generateWithPlatformFallback(
   messages: ChatMessage[],
-  options: { temperature?: number; maxTokens?: number; purpose?: AiTaskPurpose } = {},
+  options: {
+    temperature?: number;
+    maxTokens?: number;
+    purpose?: AiTaskPurpose;
+    /** مدل ثابت و اختصاصی؛ وقتی مقدار داشته باشد چرخش خودکار مدل‌ها انجام نمی‌شود. */
+    model?: string;
+    timeoutMs?: number;
+  } = {},
 ) {
   const providers = (await loadPlatformProviders())
     .filter((provider) => provider.enabled && provider.apiKey)
@@ -340,6 +347,30 @@ export async function generateWithPlatformFallback(
       "NO_PLATFORM_PROVIDERS",
       "ارائه‌دهنده هوش مصنوعی سراسری برای دستیار مستر ادمین فعال نیست.",
     );
+  }
+
+  const pinnedModel = options.model?.trim();
+  if (pinnedModel) {
+    const provider = providers[0];
+    try {
+      const content = await callProvider(
+        { ...provider, model: pinnedModel },
+        messages,
+        {
+          temperature: options.temperature,
+          maxTokens: options.maxTokens,
+          timeoutMs: options.timeoutMs ?? 45000,
+        },
+      );
+      return { content, provider: provider.id, model: pinnedModel };
+    } catch (error) {
+      // مدل ثابت پاسخ نداد؛ برای اینکه دستیار کلاً از کار نیفتد، مسیر عادی
+      // (مدل‌های پشتیبان) ادامه پیدا می‌کند و علت در لاگ می‌ماند.
+      console.warn(
+        "Pinned master AI model failed; falling back to platform models",
+        error instanceof Error ? error.message : error,
+      );
+    }
   }
 
   const errors: string[] = [];

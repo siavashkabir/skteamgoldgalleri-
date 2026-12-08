@@ -14,6 +14,8 @@ const capabilities = [
   { id: "theme", label: "رنگ‌ها و پوسته" },
   { id: "categories", label: "دسته‌بندی‌ها و موضوعات" },
   { id: "products", label: "محصولات فروشگاه" },
+  { id: "content_media", label: "تولید متن محتوا (مقاله، ریلز، توضیح محصول)" },
+  { id: "articles", label: "ساخت و جای‌گذاری مقاله در سایت" },
 ] as const;
 
 type Settings = {
@@ -22,6 +24,7 @@ type Settings = {
   personality: string;
   instructions: string;
   capabilities: string[];
+  model: string;
   temperature: number;
   temperatureLimit: number;
   maxTokens: number;
@@ -91,6 +94,22 @@ export default function MasterAiSettingsForm({
             name="master_ai_name"
             required
           />
+        </label>
+        <label className="text-xs text-[#c5c1b6] sm:col-span-2">
+          مدل اختصاصی دستیار مستر
+          <input
+            className={`${inputClass} font-mono`}
+            defaultValue={settings.model}
+            dir="ltr"
+            maxLength={120}
+            name="master_ai_model"
+            placeholder="خالی = مدل سراسری پلتفرم"
+          />
+          <span className="mt-1 block text-[11px] leading-5 text-[#77766e]">
+            شناسهٔ مدل را دقیقاً همان‌طور که در کاتالوگ ارائه‌دهنده هست بنویس (مثلاً free/gpt-6-luna).
+            وقتی مقدار داشته باشد، دستیار مستر فقط با همین مدل پاسخ می‌دهد و بین مدل‌های رایگان
+            جابه‌جا نمی‌شود؛ اگر این مدل پاسخ ندهد، سیستم موقتاً به مدل‌های پشتیبان برمی‌گردد.
+          </span>
         </label>
         <div className="sm:col-span-2">
           <label className="block text-xs text-[#c5c1b6]">
