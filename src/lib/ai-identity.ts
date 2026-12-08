@@ -83,6 +83,22 @@ const bareNamePattern = new RegExp(`^\\s*(?:${NAMES_PATTERN})\\s*[.!]?\\s*$`, "i
 
 const hasModelName = new RegExp(`(?:${NAMES_PATTERN})`, "i");
 
+const identityQuestionPattern =
+  /(?:تو\s*(?:کی|چی|کدوم)\s*(?:هستی|هی|است)|چه\s*مدلی|چه\s*هوش|کی\s*ساخته|سازنده(?:ات|‌ات|ت|ی|)\s*کی|کی\s*هستی|who\s+are\s+you|who\s+made\s+you|which\s+model|what\s+model)/i;
+
+/** آیا کاربر دربارهٔ هویت یا سازندهٔ دستیار پرسیده است؟ */
+export function isIdentityQuestion(question: string) {
+  return identityQuestionPattern.test(question);
+}
+
+/**
+ * پاسخ پرسش‌های هویت قطعی است: فقط همان یک جمله، بدون توضیح اضافه.
+ */
+export function normalizeIdentityAnswer(text: string, question: string) {
+  if (!isIdentityQuestion(question)) return text;
+  return AI_IDENTITY_SENTENCE;
+}
+
 /**
  * اگر مدل با این حال خودش را با نام مدل/شرکت معرفی کرد، جمله با هویت مجاز
  * پلتفرم جایگزین می‌شود. متن‌های دیگر دست‌نخورده می‌مانند.

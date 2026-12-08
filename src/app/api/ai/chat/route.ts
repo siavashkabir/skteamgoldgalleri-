@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
-import { scrubModelIdentity } from "@/lib/ai-identity";
+import { normalizeIdentityAnswer, scrubModelIdentity } from "@/lib/ai-identity";
 import { AiGatewayError, generateWithFallback, type ChatMessage } from "@/lib/ai-gateway";
 import { db } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/storefront-data";
@@ -221,6 +221,10 @@ ${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات
       temperature: 0.2,
       maxTokens: 600,
     });
+    const replyText = normalizeIdentityAnswer(
+      scrubModelIdentity(answer.content, aiConfig.assistantName),
+      message,
+    );
     await db.execute({
       sql: `INSERT INTO ai_messages
               (id, conversation_id, tenant_id, role, content, provider)
@@ -229,7 +233,7 @@ ${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات
         randomUUID(),
         conversationId,
         store.id,
-        scrubModelIdentity(answer.content, aiConfig.assistantName),
+        replyText,
         answer.provider,
       ],
     });
@@ -243,7 +247,7 @@ ${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات
       message: {
         id: randomUUID(),
         role: "assistant",
-        content: scrubModelIdentity(answer.content, aiConfig.assistantName),
+        content: replyText,
         provider: answer.provider,
         createdAt: new Date().toISOString(),
       },
