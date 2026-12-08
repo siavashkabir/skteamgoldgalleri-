@@ -377,10 +377,15 @@ export async function POST(request: Request) {
       return Response.json({ error: error.message, code: error.code }, { status: 503 });
     }
     const digest = (error as { digest?: unknown } | null)?.digest;
-    if (digest === "NEXT_NOT_FOUND") {
+    if (digest === "NEXT_NOT_FOUND" || digest === "NEXT_REDIRECT") {
+      // notFound/redirect در دستیار یعنی نشست مدیر معتبر نیست یا منقضی شده است؛
+      // پیش از این چنین حالتی به‌صورت خطای عمومی «عدم دسترسی» نشان داده می‌شد.
       return Response.json(
-        { error: "نشست مدیریتی معتبر نیست. یک بار از حساب خارج و دوباره وارد شو.", code: "AUTH" },
-        { status: 403 },
+        {
+          error: "نشست مدیریتی معتبر نیست یا منقضی شده. یک بار از حساب خارج و دوباره وارد شو و همان درخواست را تکرار کن.",
+          code: "AUTH",
+        },
+        { status: 401 },
       );
     }
     console.error("Master Admin assistant failed", error);

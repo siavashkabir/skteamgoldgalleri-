@@ -58,7 +58,7 @@ export function parseMasterAiSettings(value: unknown): MasterAiSettings {
     return DEFAULT_MASTER_AI_SETTINGS;
   }
   const data = parsed as Record<string, unknown>;
-  let capabilities = Array.isArray(data.capabilities)
+  const capabilities = Array.isArray(data.capabilities)
     ? data.capabilities.filter(
         (item): item is MasterAiCapability =>
           typeof item === "string" &&

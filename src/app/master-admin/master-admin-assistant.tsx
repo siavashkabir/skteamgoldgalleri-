@@ -130,7 +130,7 @@ export default function MasterAdminAssistant({
     // تاریخچهٔ گفتگو روی سرور ذخیره می‌شود؛ localStorage فقط نسخهٔ پشتیبان است.
     let active = true;
     const timer = window.setTimeout(() => {
-      const useFallback = () => {
+      const loadFallback = () => {
         let next: ChatTopic[] = [];
         if (!lockedTenant) {
           try {
@@ -161,7 +161,7 @@ export default function MasterAdminAssistant({
             ? data!.topics!.filter((topic) => topic && typeof topic.id === "string" && Array.isArray(topic.messages))
             : [];
           if (!remote.length) {
-            useFallback();
+            loadFallback();
             return;
           }
           setTopics(remote);
@@ -172,7 +172,7 @@ export default function MasterAdminAssistant({
           setTopicsReady(true);
         })
         .catch(() => {
-          if (active) useFallback();
+          if (active) loadFallback();
         });
     }, 0);
     return () => {
@@ -586,6 +586,26 @@ export default function MasterAdminAssistant({
               {previewPending ? "در حال ساخت پیش‌نمایش…" : "پیش‌نمایش واقعی سایت"}
             </button>
           </div>
+          {articlePreview.length ? (
+            <div className="mt-3 space-y-2 rounded-xl border border-white/[0.08] bg-[#0d0d0c] p-3">
+              <p className="text-[10px] text-[#969387]">
+                پیش‌نمایش مقاله‌ای که با تأیید تو ذخیره می‌شود
+              </p>
+              {articlePreview.map((item, index) => (
+                <details className="rounded-lg border border-white/[0.07] p-2" key={`${index}-${item.title}`} open={index === 0}>
+                  <summary className="cursor-pointer text-[11px] font-medium text-[#d8d3c6]">
+                    {item.title}{" "}
+                    <span className="text-[9px] text-[#969387]">
+                      {item.isPublished ? "· منتشر می‌شود" : "· به‌صورت پیش‌نویس"}
+                    </span>
+                  </summary>
+                  <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-[11px] leading-5 text-[#aaa79b]">
+                    {item.content}
+                  </p>
+                </details>
+              ))}
+            </div>
+          ) : null}
           {previewUrl ? (
             <div className="mt-3 overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0d0c]">
               <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2 text-[10px] text-[#969387]">
