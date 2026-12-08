@@ -11,6 +11,11 @@ import {
 import { db } from "@/lib/db";
 import { DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 import { getSupabaseAdminClient } from "@/lib/supabase";
+import { getTenantSiteUrl } from "@/lib/tenant-domain";
+import {
+  captureSiteScreenshot,
+  readSiteScreenshotSettings,
+} from "@/lib/site-screenshot";
 import {
   assertStorefrontLayoutPatch,
   DEFAULT_THEME_SETTINGS,
@@ -140,6 +145,52 @@ async function uploadMasterAiMedia(tenantId: string, userId: string, file: File)
   return Response.json({ attachment: { path, url: signed.data.signedUrl, name: safeName, contentType: file.type, size: file.size } });
 }
 
+async function storeMasterAiImage({
+  scope,
+  userId,
+  bytes,
+  contentType,
+  name,
+}: {
+  scope: string;
+  userId: string;
+  bytes: Uint8Array;
+  contentType: string;
+  name: string;
+}): Promise<MasterMediaAttachment & { url: string }> {
+  if (bytes.byteLength < 1 || bytes.byteLength > 10 * 1024 * 1024) {
+    throw new Error("حجم عکس سایت از سقف مجاز بیشتر است.");
+  }
+  const supabase = await getSupabaseAdminClient();
+  const extension =
+    contentType === "image/webp" ? "webp" : contentType === "image/jpeg" ? "jpg" : "png";
+  const path = `${scope}/master-ai/${userId}/${randomUUID()}.${extension}`;
+  const data = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  ) as ArrayBuffer;
+  const uploaded = await supabase.storage.from("custom-orders").upload(path, data, {
+    contentType,
+    cacheControl: "3600",
+    upsert: false,
+  });
+  if (uploaded.error) {
+    throw new Error("ذخیرهٔ عکس سایت در فضای ذخیره‌سازی انجام نشد.");
+  }
+  const signed = await supabase.storage.from("custom-orders").createSignedUrl(path, 3600);
+  if (signed.error || !signed.data?.signedUrl) {
+    await supabase.storage.from("custom-orders").remove([path]);
+    throw new Error("ساخت پیوند امن عکس سایت انجام نشد.");
+  }
+  return {
+    path,
+    url: signed.data.signedUrl,
+    name,
+    contentType,
+    size: bytes.byteLength,
+  };
+}
+
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
@@ -152,15 +203,16 @@ export async function POST(request: Request) {
       if (formData.get("action") !== "upload_media") {
         return Response.json({ error: "عملیات بارگذاری معتبر نیست." }, { status: 400 });
       }
-      const tenantId = readId(formData.get("tenantId"));
+      const target = readId(formData.get("tenantId"));
+      const general = target === "general";
       const file = formData.get("file");
-      if (!tenantId || !(await readTenant(tenantId))) {
+      if (!target || (!general && !(await readTenant(target)))) {
         return Response.json({ error: "فروشگاه هدف معتبر نیست." }, { status: 404 });
       }
       if (!(file instanceof File) || file.size === 0) {
         return Response.json({ error: "فایل رسانه انتخاب نشده است." }, { status: 400 });
       }
-      return await uploadMasterAiMedia(tenantId, admin.userId, file);
+      return await uploadMasterAiMedia(target, admin.userId, file);
     }
     const body = (await request.json()) as Record<string, unknown>;
     const action = typeof body.action === "string" ? body.action : "chat";
@@ -304,6 +356,67 @@ export async function POST(request: Request) {
       return Response.json({ success: true, previewToken: token, previewUrl, expiresAt });
     }
 
+    if (action === "capture_site") {
+      const tenantId = readId(body.tenantId);
+      if (!tenantId) {
+        return Response.json(
+          { error: "برای دیدن سایت، اول فروشگاه هدف را انتخاب کن." },
+          { status: 400 },
+        );
+      }
+      const tenant = await readTenant(tenantId);
+      if (!tenant) return Response.json({ error: "فروشگاه پیدا نشد." }, { status: 404 });
+      const screenshotSettings = await readSiteScreenshotSettings();
+      if (!screenshotSettings.token || !screenshotSettings.accountId) {
+        return Response.json(
+          { error: "تنظیم «دیدن ظاهر سایت» در پنل مرکزی ذخیره نشده است." },
+          { status: 400 },
+        );
+      }
+      const siteUrl = getTenantSiteUrl({
+        id: tenantId,
+        domain: tenant.domain,
+        defaultTenantId: DEFAULT_TENANT_ID,
+        defaultStoreSlug: "default",
+      });
+      const absoluteUrl = siteUrl.startsWith("http")
+        ? siteUrl
+        : new URL(siteUrl, request.url).toString();
+      const attachments: Array<MasterMediaAttachment & { url: string }> = [];
+      try {
+        for (const viewport of ["desktop", "mobile"] as const) {
+          const shot = await captureSiteScreenshot({
+            url: absoluteUrl,
+            viewport,
+            token: screenshotSettings.token,
+            accountId: screenshotSettings.accountId,
+          });
+          attachments.push(
+            await storeMasterAiImage({
+              scope: tenantId,
+              userId: admin.userId,
+              bytes: shot.bytes,
+              contentType: shot.contentType,
+              name: `site-${viewport}.png`,
+            }),
+          );
+        }
+      } catch (error) {
+        return Response.json(
+          {
+            error:
+              error instanceof Error ? error.message : "گرفتن عکس از سایت انجام نشد.",
+          },
+          { status: 502 },
+        );
+      }
+      console.info("Master AI captured site screenshots", {
+        userId: admin.userId,
+        tenantId,
+      });
+      return Response.json({ success: true, url: absoluteUrl, attachments });
+    }
+
     if (action !== "chat") {
       return Response.json({ error: "عملیات دستیار معتبر نیست." }, { status: 400 });
     }
@@ -412,7 +525,7 @@ function buildSystemPrompt(
     `شرح وظایف ثابت مدیر: ${settings.instructions}`,
     "تو دستیار مدیریتی داده‌محور هستی، نه دستیار برنامه‌نویسی. هرگز کد، SQL، HTML، اسکریپت یا تغییر فایل تولید/اجرا نکن.",
     tenant
-      ? "وقتی فروشگاه هدف انتخاب شده، به داده‌های همین فروشگاه (نام، دامنه، محصولات، دسته‌بندی‌ها، پوسته، چیدمان و ماژول‌ها) دسترسی کامل داری و هرگز نگو به فروشگاه یا اطلاعات آن دسترسی نداری. فقط مرورگر زنده و دیدن ظاهر صفحه را نداری؛ برای بررسی ظاهری از مدیر اسکرین‌شات بخواه (تصویر پیوست را می‌توانی بخوانی) و در همان حال برای اصلاح چیدمان از theme.layout استفاده کن."
+      ? "وقتی فروشگاه هدف انتخاب شده، به داده‌های همین فروشگاه (نام، دامنه، محصولات، دسته‌بندی‌ها، پوسته، چیدمان و ماژول‌ها) دسترسی کامل داری و هرگز نگو به فروشگاه یا اطلاعات آن دسترسی نداری. مرورگر تعاملی نداری، اما با دکمهٔ «دیدن سایت» عکس دسکتاپ و موبایل از صفحهٔ زندهٔ همین فروشگاه به پیام پیوست می‌شود؛ همان عکس‌ها را بخوان و ظاهر را دقیق تحلیل کن. اگر عکسی پیوست نشده، از مدیر بخواه «دیدن سایت» را بزند یا اسکرین‌شات بفرستد. برای اصلاح چیدمان از theme.layout استفاده کن."
       : "فروشگاه هدف انتخاب نشده است؛ اگر کاربر درباره یک فروشگاه یا سایت خاص می‌پرسد، از او بخواه ابتدا همان فروشگاه را از فهرست انتخاب کند و ادعا نکن اطلاعات فروشگاه‌ها را داری.",
     "اگر شکایت کاربر درباره به‌هم‌ریختگی نسخه موبایل، اندازه‌ها، منو یا ترتیب بخش‌ها بود، به‌جای پاسخ فنی، راه‌حل‌های مجاز چیدمان را پیشنهاد کن: theme.layout.mobileMenuStyle=«list» و mobileMenuColumns=۱ برای منوی تک‌ستونی، theme.layout.nav.mobileMenu=«always» برای نمایش همیشگی منوی همبرگری، headerDensity=«compact» برای هدر جمع‌وجورتر، heroSize برای کوچک‌کردن متن هیرو، و sectionOrder برای جابه‌جایی یا hiddenSections برای پنهان‌کردن بخش‌های شلوغ. محدودیت‌های واقعی (مثل تغییر CSS یا عرض قالب) را صریح بگو و از مدیر اسکرین‌شات موبایل بخواه.",
     `حوزه‌های مجاز: ${capabilities.join("، ") || "هیچ‌کدام"}. خارج از این حوزه‌ها فقط توضیح بده و عملیات پیشنهاد نکن.`, `قالب‌های سایت فقط و فقط یکی از این شناسه‌ها هستند: ${Object.entries(templateLabels).map(([id, label]) => `${id} (${label})`).join("، ")}. هرگز نام قالب دیگری نساز و اگر قالب دلخواه در این فهرست نیست، همان نزدیک‌ترین قالب موجود را با توضیح پیشنهاد بده.`,
@@ -559,10 +672,11 @@ async function toAiMessages(
       output.push({ role: message.role, content: message.content });
       continue;
     }
-    if (!tenantId) throw new Error("برای پیوست رسانه باید فروشگاه هدف انتخاب شود.");
+    // پیوست در گفتگوی عمومی هم مجاز است؛ فایل‌های آن در پوشهٔ «general» می‌مانند.
+    const scope = tenantId ?? "general";
     const parts: ChatContentPart[] = [{ type: "text", text: message.content || "لطفاً فایل پیوست را بررسی کن." }];
     for (const attachment of attachments) {
-      const prefix = `${tenantId}/master-ai/${userId}/`;
+      const prefix = `${scope}/master-ai/${userId}/`;
       if (!attachment.path.startsWith(prefix) || attachment.path.includes("..")) {
         throw new Error("فایل پیوست‌شده متعلق به گفتگو یا فروشگاه هدف نیست.");
       }

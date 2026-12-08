@@ -17,6 +17,7 @@ import PlatformAiProvidersForm, {
   type PlatformProviderRow,
 } from "./platform-ai-providers-form";
 import InstagramReaderForm from "./instagram-reader-form";
+import SiteScreenshotForm from "./site-screenshot-form";
 import MasterAdminAssistant from "./master-admin-assistant";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
@@ -118,6 +119,12 @@ async function MasterAdminContent() {
   const platformAiProviders = await listPlatformAiProviders();
   const instagramReaderToken = await readEncryptedPlatformValue(
     "instagram_reader_token",
+  ).catch(() => null);
+  const siteScreenshotToken = await readEncryptedPlatformValue(
+    "site_screenshot_token",
+  ).catch(() => null);
+  const siteScreenshotAccountId = await readEncryptedPlatformValue(
+    "site_screenshot_account_id",
   ).catch(() => null);
   const platformProviderRows: PlatformProviderRow[] = (
     ["groq", "mistral", "openrouter"] as const
@@ -479,6 +486,21 @@ async function MasterAdminContent() {
                       </p>
                     </div>
                     <InstagramReaderForm hasToken={instagramReaderToken !== null} />
+                  </section>
+                  <section aria-labelledby="site-screenshot-heading">
+                    <div className="mb-3">
+                      <h2 className="text-sm font-semibold" id="site-screenshot-heading">
+                        دیدن ظاهر سایت (عکس زنده)
+                      </h2>
+                      <p className="mt-1 text-xs text-[#858378]">
+                        با این تنظیم، دستیار مستر می‌تواند از صفحهٔ زندهٔ فروشگاه عکس
+                        دسکتاپ و موبایل بگیرد و ظاهر سایت را ببیند.
+                      </p>
+                    </div>
+                    <SiteScreenshotForm
+                      accountId={siteScreenshotAccountId ?? ""}
+                      hasToken={siteScreenshotToken !== null}
+                    />
                   </section>
                 </div>
               </details>

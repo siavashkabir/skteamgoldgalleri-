@@ -756,6 +756,38 @@ export async function saveInstagramReaderToken(
   return { success: "توکن خواندن پیج اینستاگرام ذخیره شد." };
 }
 
+export async function saveSiteScreenshotSettings(
+  _previousState: TenantActionState,
+  formData: FormData,
+): Promise<TenantActionState> {
+  await getSuperAdminContext();
+  const accountId = readText(formData, "site_screenshot_account_id");
+  const token = readText(formData, "site_screenshot_token");
+  if (!/^[A-Za-z0-9_-]{10,64}$/.test(accountId)) {
+    return { error: "شناسهٔ حساب کلودفلر معتبر نیست." };
+  }
+  if (token.length > 400) {
+    return { error: "توکن دیدن سایت معتبر نیست." };
+  }
+  try {
+    await saveEncryptedPlatformValue("site_screenshot_account_id", accountId);
+    if (token) {
+      await saveEncryptedPlatformValue("site_screenshot_token", token);
+    }
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : "ذخیره تنظیم دیدن سایت ناموفق بود.",
+    };
+  }
+  revalidatePath("/master-admin");
+  return {
+    success: token
+      ? "شناسهٔ حساب و توکن دیدن سایت ذخیره شد."
+      : "شناسهٔ حساب ذخیره شد. توکن قبلی حفظ شد.",
+  };
+}
+
 export async function listAllPlatformAiModels(): Promise<{  groups: Array<{ label: string; models: string[] }>;
   sources: Array<{ label: string; ok: boolean; count: number; error?: string }>;
 }> {

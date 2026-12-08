@@ -93,6 +93,7 @@ export default function MasterAdminAssistant({
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [pending, setPending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [sitePending, setSitePending] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -334,17 +335,13 @@ export default function MasterAdminAssistant({
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length || uploading) return;
-    if (!selectedTenantId) {
-      setError("برای پیوست فایل ابتدا فروشگاه هدف را انتخاب کن.");
-      return;
-    }
     setUploading(true);
     setError("");
     try {
       for (const file of Array.from(files)) {
         const form = new FormData();
         form.set("action", "upload_media");
-        form.set("tenantId", selectedTenantId);
+        form.set("tenantId", selectedTenantId || "general");
         let payload = file;
         if (file.type.startsWith("image/")) {
           // تصاویر پیش از ارسال کوچک و فشرده می‌شوند تا مدل سریع‌تر بخواند.
@@ -366,6 +363,34 @@ export default function MasterAdminAssistant({
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function captureSite() {
+    if (!selectedTenantId || pending || sitePending) return;
+    setSitePending(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "capture_site", tenantId: selectedTenantId }),
+      });
+      const data = await response.json() as { error?: string; attachments?: Attachment[] };
+      if (!response.ok || !data.attachments?.length) {
+        throw new Error(data.error || "گرفتن عکس از سایت انجام نشد.");
+      }
+      setAttachments((current) => [...current, ...data.attachments!]);
+      setNotice(
+        "عکس دسکتاپ و موبایل سایت پیوست شد. متن پرسش یا دستور را بنویس و ارسال کن.",
+      );
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error ? requestError.message : "گرفتن عکس از سایت انجام نشد.",
+      );
+    } finally {
+      setSitePending(false);
     }
   }
 
@@ -641,7 +666,8 @@ export default function MasterAdminAssistant({
       ))}</div> : null}
       <div className="flex items-end gap-2">
         <input accept={acceptedMedia} className="hidden" multiple onChange={(event) => void uploadFiles(event.target.files)} ref={fileInputRef} type="file" />
-        <button aria-label="افزودن تصویر، ویدیو یا صوت" className="h-11 shrink-0 rounded-xl border border-white/[0.09] px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || uploading || !selectedTenantId} onClick={() => fileInputRef.current?.click()} type="button">{uploading ? "…" : "پیوست"}</button>
+        <button aria-label="افزودن تصویر، ویدیو یا صوت" className="h-11 shrink-0 rounded-xl border border-white/[0.09] px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || uploading} onClick={() => fileInputRef.current?.click()} type="button">{uploading ? "…" : "پیوست"}</button>
+        <button aria-label="گرفتن عکس زنده از صفحهٔ سایت" className="h-11 shrink-0 rounded-xl border border-[#d6ad56]/40 px-3 text-sm text-[#e2c16d] disabled:opacity-40" disabled={pending || sitePending || !selectedTenantId} onClick={() => void captureSite()} title={selectedTenantId ? "عکس دسکتاپ و موبایل سایت" : "اول فروشگاه هدف را انتخاب کن"} type="button">{sitePending ? "…" : "📷 دیدن سایت"}</button>
         <textarea
           aria-label="پیام برای دستیار مستر"
           className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-white/[0.09] bg-[#10100f] px-3 py-2.5 text-sm text-[#f5f2e9] outline-none placeholder:text-[#77766e] focus:border-[#d6ad56]/60"
@@ -662,7 +688,7 @@ export default function MasterAdminAssistant({
       </div>
       {uploading ? <p className="mt-2 text-[10px] text-[#e2c16d]">در حال فشرده‌سازی و بارگذاری پیوست؛ تا پایان آن می‌توانی متن پیام را بنویسی.</p> : null}
       <p className="mt-2 text-[10px] leading-5 text-[#77766e]">
-        تصاویر پیش از ارسال به مدل فشرده می‌شوند تا سرعت پاسخ بیشتر و موضوع دقیق‌تر خوانده شود. ویدیو و صوت امن پیوست و پخش می‌شوند؛ تحلیل محتوای آن‌ها فقط بر پایهٔ توضیح تو انجام می‌شود. برای ویرایش تصویر و ویدیو و تولید متن آماده، از استودیوی هوش مصنوعی پنل فروشگاه استفاده کن.
+        تصاویر پیش از ارسال به مدل فشرده می‌شوند تا سرعت پاسخ بیشتر و موضوع دقیق‌تر خوانده شود. ویدیو و صوت امن پیوست و پخش می‌شوند؛ تحلیل محتوای آن‌ها فقط بر پایهٔ توضیح تو انجام می‌شود. با «📷 دیدن سایت» عکس زندهٔ دسکتاپ و موبایل فروشگاه انتخاب‌شده پیوست می‌شود. برای ویرایش تصویر و ویدیو و تولید متن آماده، از استودیوی هوش مصنوعی پنل فروشگاه استفاده کن.
       </p>
     </section>
   );
