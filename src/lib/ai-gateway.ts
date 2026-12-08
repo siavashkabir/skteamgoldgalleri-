@@ -226,6 +226,28 @@ export async function getPlatformAiProvider(
   };
 }
 
+export async function listPlatformAiProviders(): Promise<
+  PlatformAiProviderSummary[]
+> {
+  const stored = new Map(
+    (await loadPlatformProviders()).map((provider) => [provider.id, provider]),
+  );
+  return AI_PROVIDER_IDS.map((id) => {
+    const provider = stored.get(id);
+    return {
+      id,
+      label: PROVIDER_DEFAULTS[id].label,
+      baseUrl: provider?.baseUrl ?? PROVIDER_DEFAULTS[id].baseUrl,
+      model: provider?.model ?? PROVIDER_DEFAULTS[id].model,
+      priority: provider?.priority ?? AI_PROVIDER_IDS.indexOf(id) + 1,
+      enabled: provider?.enabled ?? false,
+      hasKey: Boolean(provider?.apiKey),
+      mediaModel: provider?.mediaModel ?? "",
+      codingModel: provider?.codingModel ?? "",
+    };
+  });
+}
+
 export async function savePlatformAiProvider(input: {
   provider: AiProviderId;
   apiKey?: string;

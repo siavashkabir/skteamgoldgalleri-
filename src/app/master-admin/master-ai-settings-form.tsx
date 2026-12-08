@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   detectPlatformTemperatureLimit,
+  listPlatformAiModels,
   saveMasterAiSettings,
   type TenantActionState,
 } from "./actions";
 
 const initialState: TenantActionState = {};
+const MANUAL_MODEL = "__manual__";
 const capabilities = [
   { id: "tenant_settings", label: "اطلاعات و تنظیمات فروشگاه" },
   { id: "storefront_copy", label: "متن‌ها و عنوان‌های ویترین" },
@@ -33,12 +35,35 @@ type Settings = {
 export default function MasterAiSettingsForm({
   settings,
   testModel,
+  modelChoices = [],
+  hasCatalog = false,
 }: {
   settings: Settings;
   testModel: string;
+  modelChoices?: string[];
+  hasCatalog?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveMasterAiSettings, initialState);
   const [personality, setPersonality] = useState(settings.personality);
+  const [modelChoice, setModelChoice] = useState(settings.model);
+  const [manualModel, setManualModel] = useState(false);
+  const [catalogModels, setCatalogModels] = useState<string[]>([]);
+  const modelOptions = [
+    ...new Set([...modelChoices, ...catalogModels].filter(Boolean)),
+  ];
+
+  useEffect(() => {
+    if (!hasCatalog) return;
+    let active = true;
+    void listPlatformAiModels({ apiKey: "", baseUrl: "" })
+      .then((result) => {
+        if (active && result.models.length) setCatalogModels(result.models);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [hasCatalog]);
   const [temperature, setTemperature] = useState(settings.temperature);
   const [temperatureLimitInput, setTemperatureLimitInput] = useState(settings.temperatureLimit.toFixed(1));
   const [detectingLimit, setDetectingLimit] = useState(false);
@@ -95,22 +120,53 @@ export default function MasterAiSettingsForm({
             required
           />
         </label>
-        <label className="text-xs text-[#c5c1b6] sm:col-span-2">
-          مدل اختصاصی دستیار مستر
-          <input
-            className={`${inputClass} font-mono`}
-            defaultValue={settings.model}
-            dir="ltr"
-            maxLength={120}
-            name="master_ai_model"
-            placeholder="خالی = مدل سراسری پلتفرم"
-          />
+        <div className="text-xs text-[#c5c1b6] sm:col-span-2">
+          <label className="block">
+            مدل اختصاصی دستیار مستر
+            <select
+              className={`${inputClass} font-mono`}
+              dir="ltr"
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === MANUAL_MODEL) {
+                  setManualModel(true);
+                  return;
+                }
+                setManualModel(false);
+                setModelChoice(value);
+              }}
+              value={manualModel ? MANUAL_MODEL : modelChoice}
+            >
+              <option value="">خودکار — مدل گفتگوی سراسری</option>
+              {modelOptions.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+              <option value={MANUAL_MODEL}>شناسهٔ دستی مدل…</option>
+            </select>
+          </label>
+          {manualModel ? (
+            <label className="mt-2 block">
+              شناسهٔ مدل
+              <input
+                className={`${inputClass} font-mono`}
+                defaultValue={modelChoice}
+                dir="ltr"
+                maxLength={120}
+                name="master_ai_model"
+                placeholder="مثلاً free/gpt-6-luna"
+              />
+            </label>
+          ) : (
+            <input name="master_ai_model" type="hidden" value={modelChoice} />
+          )}
           <span className="mt-1 block text-[11px] leading-5 text-[#77766e]">
-            شناسهٔ مدل را دقیقاً همان‌طور که در کاتالوگ ارائه‌دهنده هست بنویس (مثلاً free/gpt-6-luna).
-            وقتی مقدار داشته باشد، دستیار مستر فقط با همین مدل پاسخ می‌دهد و بین مدل‌های رایگان
-            جابه‌جا نمی‌شود؛ اگر این مدل پاسخ ندهد، سیستم موقتاً به مدل‌های پشتیبان برمی‌گردد.
+            مدل دستیار مستر جدا از مدل فروشگاه‌ها انتخاب می‌شود و فهرست از کلیدهای فعال خوانده
+            می‌شود. وقتی مدلی انتخاب شود، دستیار فقط با همان مدل پاسخ می‌دهد؛ اگر پاسخ ندهد،
+            سیستم موقتاً به مدل‌های پشتیبان برمی‌گردد.
           </span>
-        </label>
+        </div>
         <div className="sm:col-span-2">
           <label className="block text-xs text-[#c5c1b6]">
             سقف دمای قابل‌تنظیم برای اتصال/کلید (۰ تا ۲)

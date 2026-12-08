@@ -35,6 +35,7 @@ import {
 } from "@/lib/tenant-ai";
 import {
   PROVIDER_DEFAULTS,
+  getPlatformAiProvider,
   getPlatformProviderForPing,
   detectProviderTemperatureLimit,
   getProviderForPing,
@@ -642,6 +643,105 @@ export async function savePlatformAiSettings(
   return {
     success: "کلید APInex برای همه فروشگاه‌ها با موفقیت ذخیره شد.",
   };
+}
+
+const PLATFORM_PROVIDER_FORM_IDS = ["groq", "mistral", "openrouter"] as const;
+type PlatformProviderFormId = (typeof PLATFORM_PROVIDER_FORM_IDS)[number];
+
+export async function savePlatformAiProviders(
+  _previousState: TenantActionState,
+  formData: FormData,
+): Promise<TenantActionState> {
+  await getSuperAdminContext();
+  const stored = await Promise.all(
+    PLATFORM_PROVIDER_FORM_IDS.map((provider) => getPlatformAiProvider(provider)),
+  );
+  const storedHasKey = new Map(stored.map((item) => [item.id, item.hasKey]));
+  const rows: Array<{
+    provider: PlatformProviderFormId;
+    apiKey: string;
+    model: string;
+    priority: number;
+    enabled: boolean;
+  }> = [];
+  for (const provider of PLATFORM_PROVIDER_FORM_IDS) {
+    const apiKey = readText(formData, `platform_${provider}_api_key`);
+    const model = readText(formData, `platform_${provider}_model`);
+    const priority = Number(
+      readText(formData, `platform_${provider}_priority`) || "1",
+    );
+    const enabled = formData.get(`platform_${provider}_enabled`) === "on";
+    const hasKey = storedHasKey.get(provider) === true;
+    if (
+      apiKey.length > 500 ||
+      model.length > 200 ||
+      (enabled && !apiKey && !hasKey) ||
+      (enabled && !model) ||
+      !Number.isInteger(priority) ||
+      priority < 1 ||
+      priority > 99
+    ) {
+      return {
+        error:
+          "تنظیمات سرویس‌دهنده‌های دیگر معتبر نیست؛ برای هر سرویس فعال، کلید و مدل لازم است.",
+      };
+    }
+    rows.push({ provider, apiKey, model, priority, enabled });
+  }
+  try {
+    for (const row of rows) {
+      await savePlatformAiProvider({
+        provider: row.provider,
+        apiKey: row.apiKey || undefined,
+        baseUrl: PROVIDER_DEFAULTS[row.provider].baseUrl,
+        model: row.model || PROVIDER_DEFAULTS[row.provider].model,
+        priority: row.priority,
+        enabled: row.enabled,
+      });
+    }
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "ذخیره سرویس‌دهنده‌های هوش مصنوعی ناموفق بود.",
+    };
+  }
+  revalidatePath("/master-admin");
+  return { success: "کلید و مدل سرویس‌دهنده‌های هوش مصنوعی ذخیره شد." };
+}
+
+export async function pingPlatformAiProviderById(input: {
+  provider: TenantAiProviderId;
+  apiKey: string;
+  model: string;
+}): Promise<{ ok: boolean; message: string }> {
+  await getSuperAdminContext();
+  if (
+    !PLATFORM_PROVIDER_FORM_IDS.includes(input.provider as PlatformProviderFormId) ||
+    input.apiKey.length > 500 ||
+    input.model.length > 200
+  ) {
+    return { ok: false, message: "اطلاعات اتصال معتبر نیست." };
+  }
+  try {
+    const config = await getPlatformProviderForPing(input.provider, {
+      apiKey: input.apiKey || undefined,
+      baseUrl: PROVIDER_DEFAULTS[input.provider].baseUrl,
+      model: input.model || undefined,
+    });
+    const result = await pingProvider(config);
+    return {
+      ok: true,
+      message: `اتصال برقرار است؛ مدل ${result.model} (${result.latencyMs}ms).`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error ? error.message : "سرویس در دسترس نیست.",
+    };
+  }
 }
 
 export async function saveMasterAiSettings(

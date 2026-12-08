@@ -13,6 +13,9 @@ import PlatformSettingsForm from "./platform-settings-form";
 import PlatformAiSettingsForm from "./platform-ai-settings-form";
 import GlobalBannerForm from "./global-banner-form";
 import MasterAiSettingsForm from "./master-ai-settings-form";
+import PlatformAiProvidersForm, {
+  type PlatformProviderRow,
+} from "./platform-ai-providers-form";
 import MasterAdminAssistant from "./master-admin-assistant";
 import { impersonateTenant, signOut } from "./actions";
 import Link from "next/link";
@@ -25,7 +28,10 @@ import {
   type TenantAiConfig,
   type TenantAiProvider,
 } from "@/lib/tenant-ai";
-import { getPlatformAiProvider } from "@/lib/ai-gateway";
+import {
+  getPlatformAiProvider,
+  listPlatformAiProviders,
+} from "@/lib/ai-gateway";
 import { parseMasterAiSettings } from "@/lib/master-ai-settings";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +113,28 @@ async function MasterAdminContent() {
                 FROM ai_providers ORDER BY priority`),
     getPlatformAiProvider("custom"),
   ]);
+  const platformAiProviders = await listPlatformAiProviders();
+  const platformProviderRows: PlatformProviderRow[] = (
+    ["groq", "mistral", "openrouter"] as const
+  ).map((id) => {
+    const item = platformAiProviders.find((provider) => provider.id === id);
+    return {
+      provider: id,
+      label: item?.label ?? id,
+      model: item?.model ?? "",
+      priority: item?.priority ?? 1,
+      enabled: item?.enabled ?? false,
+      hasKey: item?.hasKey ?? false,
+    };
+  });
+  const masterModelChoices = [
+    ...new Set(
+      platformAiProviders
+        .filter((provider) => provider.enabled && provider.hasKey)
+        .map((provider) => provider.model)
+        .filter(Boolean),
+    ),
+  ];
   const platformSettings = new Map(
     platformResult.rows.map((row) => [String(row.key), String(row.value)]),
   );
@@ -415,9 +443,24 @@ async function MasterAdminContent() {
                       </p>
                     </div>
                     <MasterAiSettingsForm
+                      hasCatalog={platformAiProvider.hasKey}
+                      modelChoices={masterModelChoices}
                       settings={masterAiSettings}
                       testModel={platformAiProvider.hasKey ? platformAiProvider.model : APINEX_AUTO_MODEL}
                     />
+                  </section>
+                  <section aria-labelledby="platform-ai-providers-heading">
+                    <div className="mb-3">
+                      <h2 className="text-sm font-semibold" id="platform-ai-providers-heading">
+                        کلید سرویس‌دهنده‌های دیگر
+                      </h2>
+                      <p className="mt-1 text-xs text-[#858378]">
+                        کلید Groq، Mistral یا OpenRouter را اینجا تعریف کن. APInex سرویس اصلی
+                        می‌ماند و کلیدش در بخش بالا وارد می‌شود؛ فروشگاه‌ها کلید نمی‌گیرند و
+                        از همین کلیدهای مرکزی استفاده می‌کنند.
+                      </p>
+                    </div>
+                    <PlatformAiProvidersForm providers={platformProviderRows} />
                   </section>
                 </div>
               </details>
