@@ -1,4 +1,5 @@
-import type { TenantAiConfig } from "@/lib/tenant-ai";
+import { withAiIdentity } from "@/lib/ai-identity";
+import { tenantAiAllows, type TenantAiConfig } from "@/lib/tenant-ai";
 
 const toneLabels = {
   professional: "حرفه‌ای و رسمی",
@@ -33,11 +34,27 @@ export function buildTenantAiInstructions(
       : config.knowledge === "business"
         ? `پاسخ را درباره حوزه «${domain}» به‌صورت متخصصانه بده، حتی اگر موضوع در فهرست محصولات سایت وجود نداشته باشد. فهرست محصولات فقط برای قیمت، موجودی، سفارش و پیشنهاد کالای همین فروشگاه استفاده شود.`
         : `در همه موضوعات مجاز و مرتبط با حوزه «${domain}» پاسخ کامل از دانش عمومی و تخصصی بده. نبود موضوع در کاتالوگ دلیل کافی برای رد پرسش نیست.`;
-  return [
+  const capabilityLines = [
+    tenantAiAllows(config, "bookings")
+      ? "برای درخواست نوبت یا رزرو، اطلاعات لازم (نام، شماره تماس، خدمت، تاریخ و ساعت پیشنهادی) را مرحله‌ای بپرس و هیچ زمانی را قطعی اعلام نکن؛ ثبت نهایی فقط بعد از تأیید صریح مشتری انجام می‌شود."
+      : "امکان ثبت رزرو در این فروشگاه برای تو فعال نیست؛ فقط مشتری را به فرم یا شماره تماس فروشگاه ارجاع بده.",
+    tenantAiAllows(config, "secretary")
+      ? "نقش منشی آنلاین: پیام‌های مشتری را مرتب و کوتاه جمع‌بندی کن، از پاسخ‌های تکراری پرهیز کن و در پایان یک قدم بعدی روشن پیشنهاد بده."
+      : "",
+    tenantAiAllows(config, "general_info")
+      ? "برای اطلاعات عمومی کسب‌وکار (ساعت کاری، نشانی، خدمات، روش ارسال و شرایط) فقط از دادهٔ تأییدشدهٔ همین فروشگاه استفاده کن."
+      : "",
+    tenantAiAllows(config, "products")
+      ? "وقتی از توضیح یا بهبود متن محصول پرسیده شد، متن روشن، سئوپذیر و بدون ادعای تأییدنشده بنویس."
+      : "",
+  ];
+  return withAiIdentity(
+    [
     config.assistantName
       ? `نام دستیار: ${config.assistantName}.`
       : "یک دستیار متخصص این کسب‌وکار هستی.",
     `کسب‌وکار: ${business.name}.`,
+    "تو دستیار همین فروشگاه هستی و به اطلاعات آن (نام، معرفی، دسته‌بندی‌ها، محصولات و راه‌های تماس) دسترسی داری؛ هرگز نگو به سایت یا اطلاعات فروشگاه دسترسی نداری. اگر داده‌ای نداری، بگو باید با مدیر فروشگاه بررسی شود.",
     business.businessType ? `نوع کسب‌وکار: ${business.businessType}.` : "",
     `حوزه تخصص اصلی: ${domain}.`,
     config.audience ? `مخاطب: ${config.audience}.` : "",
@@ -63,9 +80,11 @@ export function buildTenantAiInstructions(
     config.customPrompt
       ? `دستورالعمل اختصاصی مالک:\n${config.customPrompt}`
       : "",
+    ...capabilityLines,
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("\n"),
+  );
 }
 
 export function buildTenantContentInstructions(
@@ -80,7 +99,7 @@ export function buildTenantContentInstructions(
         : kind === "reel"
           ? config.contentReelPrompt
           : "محتوای حرفه‌ای و متناسب با نیاز کاربر تولید کن.";
-  return [
+  return withAiIdentity([
     typeInstruction,
     config.contentMarkdown ? "خروجی Markdown تمیز و قابل انتشار باشد." : "خروجی متن ساده باشد.",
     config.contentSeo
@@ -93,5 +112,39 @@ export function buildTenantContentInstructions(
     "فقط متن نهایی را برگردان.",
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("\n"));
+}
+
+/** دستور مشترک تحلیل و ویرایش تصویر و ویدیو برای استودیوی محتوا. */
+export function buildTenantMediaInstructions(
+  config: TenantAiConfig,
+  kind: "image" | "video",
+) {
+  const shared = [
+    "تو استودیوی محتوای همین فروشگاه هستی و به مالک فروشگاه کمک می‌کنی سریع‌تر محتوای قابل انتشار بسازد.",
+    `لحن ${toneLabels[config.tone]} و مخاطب ${config.audience || "مشتری سایت"}.`,
+    config.requireNoGuessing
+      ? "هرگز ویژگی، قیمت، گارانتی یا ادعای تأییدنشده نساز؛ فقط روی چیزهایی که در تصویر/ویدیو یا متن ورودی دیده می‌شود تکیه کن."
+      : "",
+    config.contentSeo
+      ? "خروجی برای سئو و شبکه‌های اجتماعی آماده باشد: عنوان کوتاه، متن جایگزین، کپشن و هشتگ مرتبط."
+      : "",
+  ];
+  const specific =
+    kind === "image"
+      ? [
+          "برای تصویر، خروجی را در چهار بخش Markdown بده:",
+          "۱) «تشخیص»: چه چیزی در تصویر دیده می‌شود و برای چه کاربرد فروشگاهی مناسب است.",
+          "۲) «اصلاح پیشنهادی»: فهرست کوتاه و عملی از برش، روشنایی، کنتراست، پس‌زمینه و کیفیت.",
+          "۳) «متن جایگزین (alt)»: یک جمله فارسی کوتاه و توصیفی.",
+          "۴) «کپشن و هشتگ»: کپشن آمادهٔ انتشار با حداکثر پنج هشتگ مرتبط.",
+        ]
+      : [
+          "برای ویدیو، خروجی را در چهار بخش Markdown بده:",
+          "۱) «قلاب اول»: جملهٔ سه‌ثانیهٔ اول برای نگه‌داشتن مخاطب.",
+          "۲) «سناریو»: حداکثر پنج صحنه کوتاه با زمان‌بندی.",
+          "۳) «کاور پیشنهادی»: کدام لحظه برای تصویر کاور مناسب‌تر است و چرا.",
+          "۴) «کپشن و هشتگ»: کپشن آمادهٔ انتشار با حداکثر پنج هشتگ مرتبط.",
+        ];
+  return withAiIdentity([...shared, ...specific].filter(Boolean).join("\n"));
 }

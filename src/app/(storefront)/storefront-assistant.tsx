@@ -19,6 +19,7 @@ export default function StorefrontAssistant({
   const [messages, setMessages] = useState<Message[]>([]);
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
+  const [canRetry, setCanRetry] = useState(false);
   const [error, setError] = useState("");
   const conversationRef = useRef<string | null>(null);
   const visitorRef = useRef("");
@@ -57,16 +58,11 @@ export default function StorefrontAssistant({
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, pending]);
 
-  async function send() {
-    const content = value.trim();
-    if (!content || pending) return;
+  async function requestReply(content: string) {
+    if (pending) return;
     setPending(true);
+    setCanRetry(false);
     setError("");
-    setValue("");
-    setMessages((current) => [
-      ...current,
-      { id: crypto.randomUUID(), role: "user", content },
-    ]);
     try {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
@@ -93,6 +89,7 @@ export default function StorefrontAssistant({
       }
       setMessages((current) => [...current, data.message!]);
     } catch (requestError) {
+      setCanRetry(true);
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -101,6 +98,23 @@ export default function StorefrontAssistant({
     } finally {
       setPending(false);
     }
+  }
+
+  async function send() {
+    const content = value.trim();
+    if (!content || pending) return;
+    setValue("");
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: "user", content },
+    ]);
+    await requestReply(content);
+  }
+
+  async function retryLast() {
+    const lastUser = [...messages].reverse().find((item) => item.role === "user");
+    if (!lastUser) return;
+    await requestReply(lastUser.content);
   }
 
   async function resetConversation() {
@@ -192,15 +206,24 @@ export default function StorefrontAssistant({
             <div ref={endRef} />
           </div>
           {error ? (
-            <p className="px-4 pb-2 text-xs text-red-300" role="alert">
-              {error}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 px-4 pb-2" role="alert">
+              <p className="text-xs text-red-300">{error}</p>
+              {canRetry ? (
+                <button
+                  className="rounded-lg border border-[var(--color-primary)]/40 px-2 py-1 text-[11px] text-[var(--color-primary)] disabled:opacity-50"
+                  disabled={pending}
+                  onClick={() => void retryLast()}
+                  type="button"
+                >
+                  ↻ تلاش دوباره
+                </button>
+              ) : null}
+            </div>
           ) : null}
           <div className="flex gap-2 border-t border-[var(--color-border)]/10 p-3">
             <input
               aria-label="پیام شما"
               className="min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-bg)_70%,transparent)] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)]/50"
-              disabled={pending}
               onChange={(event) => setValue(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void send();

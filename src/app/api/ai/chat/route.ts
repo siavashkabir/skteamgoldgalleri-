@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { getOptionalAuthenticatedProfile } from "@/lib/admin-context";
+import { scrubModelIdentity } from "@/lib/ai-identity";
 import { AiGatewayError, generateWithFallback, type ChatMessage } from "@/lib/ai-gateway";
 import { db } from "@/lib/db";
 import { getStoreBySlug } from "@/lib/storefront-data";
-import { parseTenantAiConfig } from "@/lib/tenant-ai";
+import { parseTenantAiConfig, tenantAiAllows } from "@/lib/tenant-ai";
 import { buildTenantAiInstructions } from "@/lib/tenant-ai-prompts";
 import { createBookingRequest } from "@/lib/booking";
 
@@ -95,6 +96,12 @@ export async function POST(request: Request) {
     }
 
     const aiConfig = await readTenantAiConfig(store.id);
+    if (!tenantAiAllows(aiConfig, "chat")) {
+      return Response.json(
+        { error: "دستیار فروشگاه در حال حاضر پاسخ‌گو نیست." },
+        { status: 403 },
+      );
+    }
     const dailyCount = await db.execute({
       sql: `SELECT COUNT(*) AS count
             FROM ai_messages m
@@ -222,7 +229,7 @@ ${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات
         randomUUID(),
         conversationId,
         store.id,
-        answer.content,
+        scrubModelIdentity(answer.content, aiConfig.assistantName),
         answer.provider,
       ],
     });
@@ -236,7 +243,7 @@ ${aiConfig.useCatalog && catalogQuestion ? (catalog ? `فهرست محصولات
       message: {
         id: randomUUID(),
         role: "assistant",
-        content: answer.content,
+        content: scrubModelIdentity(answer.content, aiConfig.assistantName),
         provider: answer.provider,
         createdAt: new Date().toISOString(),
       },

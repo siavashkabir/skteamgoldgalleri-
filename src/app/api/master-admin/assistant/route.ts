@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getSuperAdminContext } from "@/lib/admin-context";
+import { scrubModelIdentity, withAiIdentity } from "@/lib/ai-identity";
 import {
   AiGatewayError,
   generateWithPlatformFallback,
@@ -8,6 +9,7 @@ import {
   type ChatMessage,
 } from "@/lib/ai-gateway";
 import { db } from "@/lib/db";
+import { DEFAULT_TENANT_ID } from "@/lib/storefront-types";
 import { getSupabaseAdminClient } from "@/lib/supabase";
 import {
   assertStorefrontLayoutPatch,
@@ -40,6 +42,7 @@ const capabilityLabels: Record<MasterAiCapability, string> = {
   theme: "رنگ‌ها، پوسته، چیدمان صفحه و منوهای فروشگاه",
   categories: "دسته‌بندی‌ها و موضوعات فروشگاه",
   products: "اطلاعات متنی، قیمت و دسته محصول",
+  content_media: "تولید متن مقاله، ریلز، توضیح محصول و پاسخ نوبت‌دهی، و تحلیل پیوست تصویری",
 };
 const undoKeyPrefix = "master_ai_undo_";
 const mediaTypes = new Map<string, { extension: string; maxBytes: number }>([
@@ -219,6 +222,51 @@ export async function POST(request: Request) {
       return Response.json({ success: true, summary });
     }
 
+    if (action === "preview") {
+      const tenantId = readId(body.tenantId);
+      if (!tenantId) {
+        return Response.json({ error: "ابتدا یک فروشگاه را انتخاب کنید." }, { status: 400 });
+      }
+      const proposal = body.proposal;
+      const settings = await getMasterAiSettings();
+      if (!settings.enabled) {
+        return Response.json({ error: "دستیار هوشمند مستر ادمین غیرفعال است." }, { status: 403 });
+      }
+      try {
+        assertAllowedCapabilities(proposal, settings.capabilities);
+      } catch (error) {
+        return Response.json(
+          { error: error instanceof Error ? error.message : "حوزه این تغییر برای دستیار مجاز نیست." },
+          { status: 403 },
+        );
+      }
+      const tenant = await readTenant(tenantId);
+      if (!tenant) return Response.json({ error: "فروشگاه پیدا نشد." }, { status: 404 });
+      let overrides: Record<string, unknown>;
+      try {
+        overrides = computePreviewOverrides(tenant, proposal);
+      } catch (error) {
+        return Response.json(
+          { error: error instanceof Error ? error.message : "پیش‌نویس برای پیش‌نمایش معتبر نیست." },
+          { status: 400 },
+        );
+      }
+      const token = randomUUID();
+      const expiresAt = Date.now() + 30 * 60 * 1000;
+      await db.execute({
+        sql: `INSERT INTO platform_settings (key, value) VALUES (?, ?)
+              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        args: [
+          `preview_${token}`,
+          JSON.stringify({ tenantId, expiresAt, overrides }),
+        ],
+      });
+      const slug = tenantId.toLowerCase() === DEFAULT_TENANT_ID ? "default" : tenantId;
+      const previewUrl = `/${encodeURIComponent(slug)}?preview=${encodeURIComponent(token)}`;
+      console.info("Master AI created preview", { userId: admin.userId, tenantId, token });
+      return Response.json({ success: true, previewToken: token, previewUrl, expiresAt });
+    }
+
     if (action !== "chat") {
       return Response.json({ error: "عملیات دستیار معتبر نیست." }, { status: 400 });
     }
@@ -267,7 +315,7 @@ export async function POST(request: Request) {
     });
     const parsed = parseAssistantResponse(result.content);
     return Response.json({
-      message: parsed.message,
+      message: scrubModelIdentity(parsed.message, settings.assistantName),
       proposal: tenant ? parsed.proposal : null,
       provider: result.provider,
       model: result.model,
@@ -290,17 +338,30 @@ function buildSystemPrompt(
   const tenantContext = tenant
     ? `\nاطلاعات عمومی فروشگاه هدف (فقط همین فروشگاه):\n${JSON.stringify(tenant, null, 2)}`
     : "\nدر حال حاضر فروشگاه هدفی انتخاب نشده؛ فقط راهنمایی کلی بده و هیچ تغییر پیشنهادی برنگردان.";
-  return [
+  const copyKeys = STOREFRONT_COPY_FIELDS.map((field) => field.key).join("، ");
+  const copyLabels = STOREFRONT_COPY_FIELDS.map(
+    (field) => `${field.key} = ${field.label}`,
+  ).join(" | ");
+  return withAiIdentity([
     `نام تو: ${settings.assistantName}.`,
     `شخصیت و لحن: ${settings.personality}`,
     `شرح وظایف ثابت مدیر: ${settings.instructions}`,
     "تو دستیار مدیریتی داده‌محور هستی، نه دستیار برنامه‌نویسی. هرگز کد، SQL، HTML، اسکریپت یا تغییر فایل تولید/اجرا نکن.",
+    tenant
+      ? "وقتی فروشگاه هدف انتخاب شده، به داده‌های همین فروشگاه (نام، دامنه، محصولات، دسته‌بندی‌ها، پوسته، چیدمان و ماژول‌ها) دسترسی کامل داری و هرگز نگو به فروشگاه یا اطلاعات آن دسترسی نداری. فقط مرورگر زنده و دیدن ظاهر صفحه را نداری؛ برای بررسی ظاهری از مدیر اسکرین‌شات بخواه (تصویر پیوست را می‌توانی بخوانی) و در همان حال برای اصلاح چیدمان از theme.layout استفاده کن."
+      : "فروشگاه هدف انتخاب نشده است؛ اگر کاربر درباره یک فروشگاه یا سایت خاص می‌پرسد، از او بخواه ابتدا همان فروشگاه را از فهرست انتخاب کند و ادعا نکن اطلاعات فروشگاه‌ها را داری.",
+    "اگر شکایت کاربر درباره به‌هم‌ریختگی نسخه موبایل، اندازه‌ها، منو یا ترتیب بخش‌ها بود، به‌جای پاسخ فنی، راه‌حل‌های مجاز چیدمان را پیشنهاد کن: theme.layout.mobileMenuStyle=«list» و mobileMenuColumns=۱ برای منوی تک‌ستونی، theme.layout.nav.mobileMenu=«always» برای نمایش همیشگی منوی همبرگری، headerDensity=«compact» برای هدر جمع‌وجورتر، heroSize برای کوچک‌کردن متن هیرو، و sectionOrder برای جابه‌جایی یا hiddenSections برای پنهان‌کردن بخش‌های شلوغ. محدودیت‌های واقعی (مثل تغییر CSS یا عرض قالب) را صریح بگو و از مدیر اسکرین‌شات موبایل بخواه.",
     `حوزه‌های مجاز: ${capabilities.join("، ") || "هیچ‌کدام"}. خارج از این حوزه‌ها فقط توضیح بده و عملیات پیشنهاد نکن.`,
+    `کلیدهای مجاز متن سایت (theme.copy) فقط این‌ها هستند: ${copyKeys}.`,
+    `راهنمای کلیدهای متن: ${copyLabels}.`,
+    "در برچسب منو و متن‌های سایت می‌توانی ایموجی مناسب (مثل 🛍️ ✨ 📞 🎁 ⭐) را در ابتدا یا انتهای متن بگذاری؛ اما برچسب منو حداکثر ۲۴ نویسه باشد، بدون HTML و بدون خط جدید. برای هر بخش سایت که متنش بین کلیدهای بالا نیست، بگو از بخش تنظیمات همان صفحه ویرایش شود.",
+    "اگر کاربر محتوای مقاله، ریلز، توضیح محصول، پاسخ منشی یا متن نوبت‌دهی خواست، متن آمادهٔ انتشار را بنویس (با عنوان، متن اصلی، کپشن/هشتگ یا متن جایگزین تصویر) و در همان پیام تحویل بده؛ برای ذخیرهٔ آن پیش‌نویس نساز چون ابزار ذخیرهٔ مقاله/ریلز در اختیار تو نیست. متن را به‌صورت آمادهٔ کپی و بدون ادعای بررسی زنده ارائه کن.",
+    "هیچ تغییری بدون پیش‌نمایش و تأیید نهایی مدیر اعمال نمی‌شود؛ اگر مدیر پیش‌نمایش را ندیده، اول پیش‌نمایش را پیشنهاد کن. اگر مدیر تصویر یا اسکرین‌شات فرستاد، آن را تحلیل کن و دقیقاً بگو کدام کلید متن، رنگ یا بخش چیدمان مسئول آن ظاهر است.",
     "هر درخواست تغییردهنده را ابتدا به صورت پیش‌نویس ارائه کن. هیچ تغییری را خودت ذخیره نکن. برای داده‌های نامعلوم سؤال بپرس؛ قیمت، موجودی، مشخصات، اطلاعات مالک یا اطلاعات حقوقی را حدس نزن.",
     "پاسخ را فقط به صورت JSON معتبر با دو کلید برگردان: {\"message\": رشته فارسی, \"proposal\": object یا null}. اگر پیش‌نویس قبلی وجود ندارد و کاربر فقط سؤال دارد، proposal را null بگذار.",
     "اگر پیش‌نویس فعلی ارائه شده و کاربر می‌خواهد آن را اصلاح کند، نسخهٔ کاملِ به‌روزشده را در proposal برگردان؛ تغییرهای قبلی را که کاربر نخواسته عوض شوند حفظ کن. اگر پاسخ تازه proposal ندارد، پیش‌نویس قبلی باید در رابط باقی بماند. پیش‌نویس موجود هنوز اعمال یا ذخیره نشده است.",
-    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلیدهای مجاز متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
-    "برای تغییر ساختار و چیدمان صفحه (ترتیب بخش‌ها، پنهان‌کردن بخش، سبک و ترتیب منوی همبرگری، تراز و اندازهٔ متن هیرو) فقط و فقط از فیلد theme.layout با همان مقادیر مجاز همان شکل استفاده کن. برای بازچینش، فهرست کامل sectionOrder را به ترتیب دلخواه بده. هرگز CSS، HTML، کلاس، فایل، کامپوننت یا کد نساز و ساختاری خارج از این فیلدها پیشنهاد نکن؛ چیدمان بخش‌های دیگر سایت خودکار حفظ می‌شود.",
+    "proposal فقط می‌تواند این شکل را داشته باشد: {\"tenant\": {\"name\"?, \"description\"?, \"heroTitle\"?, \"heroSubtitle\"?, \"businessType\"?, \"templateId\"?, \"theme\": {\"primary\"?, \"background\"?, \"text\"?, \"accent\"?, \"card\"?, \"surface\"?, \"muted\"?, \"border\"?, \"bgOpacity\"?, \"glassEffect\"?, \"copy\": {کلید متن: مقدار}, \"layout\": {\"headerDensity\"?: \"comfortable\"|\"compact\", \"headerSticky\"?: boolean, \"menuAlign\"?: \"start\"|\"center\"|\"end\", \"mobileMenuStyle\"?: \"grid\"|\"list\", \"mobileMenuColumns\"?: 1|2, \"heroAlign\"?: \"start\"|\"center\"|\"end\", \"heroSize\"?: \"sm\"|\"md\"|\"lg\", \"sectionOrder\"?: [\"hero\"|\"trust\"|\"goldPrices\"|\"products\"|\"gallery\"|\"booking\"|\"quality\"], \"nav\"?: {\"mobileMenu\"?: \"auto\"|\"always\"|\"never\", \"items\"?: [{\"id\"?: \"categories\"|\"products\"|\"articles\"|\"reels\"|\"wishlist\"|\"customOrder\"|\"contact\"|\"cart\", \"label\"?: متن حداکثر ۲۴ نویسه یا null, \"visible\"?: boolean}], \"order\"?: [همان شناسه‌های منو]}, \"hiddenSections\"?: [همان بخش‌ها]}}}, \"categories\": [{\"operation\":\"create\"|\"rename\", \"id\"?, \"name\": رشته, \"parentId\"?}], \"products\": [{\"operation\":\"create\"|\"update\", \"id\"?, \"name\"?, \"description\"?, \"price\"?, \"categoryId\"?, \"isVisible\"?}]}. هیچ فیلد دیگری نساز.",
+    "برای تغییر رنگ پوسته، کدهای هگز را مستقیماً در فیلدهای theme (primary, background, text, accent, card, surface, muted, border) قرار بده؛ سامانه به‌طور خودکار پوسته را از حالت پیش‌فرض قالب به حالت اختصاصی تبدیل می‌کند. برای تغییر ساختار و چیدمان صفحه (ترتیب بخش‌ها، پنهان‌کردن بخش، سبک و ترتیب منوی همبرگری، تراز و اندازهٔ متن هیرو) فقط و فقط از فیلد theme.layout با همان مقادیر مجاز همان شکل استفاده کن. برای بازچینش، فهرست کامل sectionOrder را به ترتیب دلخواه بده. هرگز CSS، HTML، کلاس، فایل، کامپوننت یا کد نساز و ساختاری خارج از این فیلدها پیشنهاد نکن؛ چیدمان بخش‌های دیگر سایت خودکار حفظ می‌شود.",
     "برای منوهای سایت (نام آیتم‌ها مثل «مقالات» یا «ریلز»، ترتیب، پنهان‌کردن و دکمهٔ منوی همبرگری) فقط از theme.layout.nav استفاده کن: تغییر نام با {\"items\":[{\"id\":\"articles\",\"label\":\"بلاگ\"}]}، پنهان‌کردن با {\"items\":[{\"id\":\"reels\",\"visible\":false}]}، بازگرداندن نام پیش‌فرض با \"label\":null، ترتیب دلخواه با {\"order\":[...]} و روشن‌کردن دایمی منوی همبرگری با {\"mobileMenu\":\"always\"} (حذف آن با \"never\"). آیتمی که ماژولش در فروشگاه فعال نیست نمایش داده نمی‌شود و آیتمی خارج از این فهرست مجاز وجود ندارد؛ پس چیزی خارج از آن پیشنهاد نکن.",
     "برای ساخت محصول جدید، نام و قیمت باید صریحاً معلوم باشد؛ اگر قیمت معلوم نیست پیشنهاد نده و سؤال کن. محصول جدید به‌طور پیش‌فرض پنهان می‌ماند تا مدیر تصمیم بگیرد نمایش داده شود.",
     "هرگز عملیات حذف، انتشار مقاله/ریلز، تغییر دامنه، مالک، اشتراک، KYC، کلیدهای AI یا داده‌های سفارش/مشتری پیشنهاد نکن. در درخواست ایجاد فروشگاه، کاربر را به فرم «افزودن فروشگاه» راهنمایی کن؛ داده‌های احراز هویت را از مدل درخواست نکن.",
@@ -309,7 +370,7 @@ function buildSystemPrompt(
     currentProposal !== undefined && currentProposal !== null
       ? `\nپیش‌نویس جاری و اعمال‌نشده برای اصلاح:\n${JSON.stringify(currentProposal)}`
       : "",
-  ].join("\n");
+  ].join("\n"));
 }
 
 async function readTenant(tenantId: string) {
@@ -323,12 +384,12 @@ async function readTenant(tenantId: string) {
   if (!row) return null;
   const categories = await db.execute({
     sql: `SELECT id, name, parent_id FROM categories
-          WHERE tenant_id = ? ORDER BY name LIMIT 100`,
+          WHERE tenant_id = ? ORDER BY name LIMIT 40`,
     args: [tenantId],
   });
   const products = await db.execute({
     sql: `SELECT id, name, description, price, category_id, is_visible
-          FROM products WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 40`,
+          FROM products WHERE tenant_id = ? ORDER BY rowid DESC LIMIT 15`,
     args: [tenantId],
   });
   let enabledModules: unknown = [];
@@ -356,7 +417,10 @@ async function readTenant(tenantId: string) {
     products: products.rows.map((item) => ({
       id: String(item.id),
       name: String(item.name),
-      description: item.description == null ? "" : String(item.description),
+      description:
+        item.description == null
+          ? ""
+          : String(item.description).slice(0, 400),
       price: item.price == null ? null : Number(item.price),
       categoryId: item.category_id == null ? null : String(item.category_id),
       isVisible: Number(item.is_visible) === 1,
@@ -472,6 +536,64 @@ function parseAssistantResponse(content: string) {
   } catch {
     return { message: content.slice(0, 8000), proposal: null };
   }
+}
+
+function computePreviewOverrides(
+  tenant: Awaited<ReturnType<typeof readTenant>>,
+  proposal: unknown,
+): Record<string, unknown> {
+  if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
+    throw new Error("پیش‌نویس تغییر معتبر نیست.");
+  }
+  const p = proposal as Record<string, unknown>;
+  const tenantChanges =
+    p.tenant && typeof p.tenant === "object" && !Array.isArray(p.tenant)
+      ? (p.tenant as Record<string, unknown>)
+      : null;
+  if (!tenantChanges) {
+    throw new Error("پیش‌نویس تغییر فروشگاهی ندارد.");
+  }
+  const oldTheme = parseThemeSettings(tenant?.themeSettings ?? DEFAULT_THEME_SETTINGS);
+  const overrides: Record<string, unknown> = {};
+  if (typeof tenantChanges.name === "string") overrides.name = tenantChanges.name.trim();
+  if (typeof tenantChanges.description === "string") overrides.description = tenantChanges.description.trim();
+  if (tenantChanges.heroTitle !== undefined) overrides.heroTitle = tenantChanges.heroTitle;
+  if (tenantChanges.heroSubtitle !== undefined) overrides.heroSubtitle = tenantChanges.heroSubtitle;
+  if (typeof tenantChanges.businessType === "string" || tenantChanges.businessType === null) {
+    overrides.businessType = tenantChanges.businessType;
+  }
+  if (typeof tenantChanges.templateId === "string") overrides.templateId = tenantChanges.templateId;
+  if (
+    tenantChanges.theme &&
+    typeof tenantChanges.theme === "object" &&
+    !Array.isArray(tenantChanges.theme)
+  ) {
+    const themePatch = tenantChanges.theme as Record<string, unknown>;
+    const next = { ...oldTheme, ...themePatch } as Record<string, unknown>;
+    if (themePatch.layout !== undefined) {
+      next.layout = mergeStorefrontLayout(
+        oldTheme.layout,
+        assertStorefrontLayoutPatch(themePatch.layout),
+      );
+    }
+    if (themePatch.copy !== undefined) {
+      if (!themePatch.copy || typeof themePatch.copy !== "object" || Array.isArray(themePatch.copy)) {
+        throw new Error("متن‌های پوسته معتبر نیستند.");
+      }
+      const copyPatch = themePatch.copy as Record<string, unknown>;
+      next.copy = { ...oldTheme.copy, ...copyPatch };
+    }
+    const colorKeys = ["primary", "background", "text", "accent", "card", "surface", "muted", "border"];
+    if (colorKeys.some((key) => themePatch[key] !== undefined)) {
+      next.paletteMode = "custom";
+      next.useTemplatePalette = false;
+    }
+    overrides.theme = parseThemeSettings(next);
+  }
+  if (Object.keys(overrides).length === 0) {
+    throw new Error("هیچ تغییری برای پیش‌نمایش وجود ندارد.");
+  }
+  return overrides;
 }
 
 function readId(value: unknown) {
@@ -603,6 +725,11 @@ async function applyTenantChanges(tenantId: string, value: unknown) {
       const copyAllowed = new Set<string>(STOREFRONT_COPY_FIELDS.map((field) => field.key));
       rejectUnknownKeys(copyPatch, copyAllowed);
       next.copy = { ...oldTheme.copy, ...copyPatch };
+    }
+    const colorKeys = ["primary", "background", "text", "accent", "card", "surface", "muted", "border"];
+    if (colorKeys.some((key) => themePatch[key] !== undefined)) {
+      next.paletteMode = "custom";
+      next.useTemplatePalette = false;
     }
     const parsedTheme = parseThemeSettings(next);
     assignments.push("theme_settings = ?");

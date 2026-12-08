@@ -174,7 +174,7 @@ async function StorefrontContent({
 
       {hasGold && sectionVisible("goldPrices") ? (
         <section
-          className="mx-auto grid max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]"
+          className="mx-auto grid w-full max-w-7xl gap-5 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.25fr_0.75fr]"
           style={{ order: sectionOrder("goldPrices") }}
         >
           <PriceTrends
@@ -187,7 +187,7 @@ async function StorefrontContent({
       ) : null}
 
       {hasEcommerce && sectionVisible("products") ? <section
-        className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16"
+        className="mx-auto w-full max-w-7xl px-5 py-14 sm:px-8 sm:py-16"
         id="products"
         style={{ order: sectionOrder("products") }}
       >
@@ -219,11 +219,17 @@ async function StorefrontContent({
 
       {hasGallery && sectionVisible("gallery") ? (
         <section
-          className="mx-auto max-w-7xl px-5 py-12 sm:px-8"
+          className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8"
           id="gallery"
           style={{ order: sectionOrder("gallery") }}
         >
-          <h2 className="mb-6 text-2xl font-semibold">گالری تصاویر</h2>
+          <h2 className="mb-6 text-2xl font-semibold">
+            {storefrontCopyValue(
+              store.themeSettings.copy,
+              "galleryTitle",
+              "گالری تصاویر",
+            )}
+          </h2>
           {galleryImages.length ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {galleryImages.map((image, index) => (
@@ -240,7 +246,11 @@ async function StorefrontContent({
             </div>
           ) : (
             <p className="rounded-2xl border border-[var(--color-border)]/[0.08] bg-[var(--color-surface)] p-8 text-sm text-[var(--color-muted)]">
-              هنوز تصویری برای نمایش ثبت نشده است.
+              {storefrontCopyValue(
+                store.themeSettings.copy,
+                "galleryEmpty",
+                "هنوز تصویری برای نمایش ثبت نشده است.",
+              )}
             </p>
           )}
         </section>
@@ -254,10 +264,18 @@ async function StorefrontContent({
         >
           <div className="mx-auto max-w-4xl px-5 py-12 sm:px-8">
             <h2 className="text-2xl font-semibold">
-              {store.templateId === "medical" ? "درخواست نوبت" : store.templateId === "tourism" ? "درخواست مشاوره سفر" : "ثبت درخواست"}
+              {storefrontCopyValue(
+                store.themeSettings.copy,
+                "bookingTitle",
+                store.templateId === "medical" ? "درخواست نوبت" : store.templateId === "tourism" ? "درخواست مشاوره سفر" : "ثبت درخواست",
+              )}
             </h2>
             <p className="mb-6 mt-2 text-sm leading-7 text-[var(--color-muted)]">
-              اطلاعات تماس خود را وارد کنید تا برای هماهنگی با شما تماس بگیریم.
+              {storefrontCopyValue(
+                store.themeSettings.copy,
+                "bookingDescription",
+                "اطلاعات تماس خود را وارد کنید تا برای هماهنگی با شما تماس بگیریم.",
+              )}
             </p>
             <BookingForm tenantSlug={store.slug} />
           </div>
@@ -289,7 +307,11 @@ async function StorefrontContent({
             className="w-fit rounded-xl border border-[var(--color-primary)]/30 px-4 py-2.5 text-xs font-medium text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/[0.08]"
             href="/cart"
           >
-            رفتن به سبد خرید
+            {storefrontCopyValue(
+              store.themeSettings.copy,
+              "qualityCta",
+              "رفتن به سبد خرید",
+            )}
           </Link>
         </div>
       </section> : null}

@@ -46,6 +46,28 @@ export type PlatformAiProviderSummary = {
 
 const PLATFORM_AI_SETTINGS_PREFIX = "platform_ai_provider_";
 
+/**
+ * فهرست مدل‌های APInex برای هر کلید کش می‌شود تا هر درخواست چت یک رفت‌وبرگشت
+ * شبکه‌ای اضافه نداشته باشد؛ این کار زمان پاسخ را محسوس کوتاه می‌کند.
+ */
+const apinexModelCache = new Map<string, { at: number; models: string[] }>();
+const APINEX_MODEL_CACHE_TTL = 5 * 60 * 1000;
+
+function apinexCacheKey(provider: AiProviderConfig) {
+  return `${provider.baseUrl.replace(/\/+$/, "")}|${provider.apiKey.slice(-12)}`;
+}
+
+async function listApinexModelsCached(provider: AiProviderConfig) {
+  const key = apinexCacheKey(provider);
+  const cached = apinexModelCache.get(key);
+  if (cached && Date.now() - cached.at < APINEX_MODEL_CACHE_TTL) {
+    return cached.models;
+  }
+  const models = await listApinexModels(provider);
+  apinexModelCache.set(key, { at: Date.now(), models });
+  return models;
+}
+
 const APINEX_FALLBACK_MODELS = [
   "free/gpt-6-luna",
   "free/deepseek-v4-flash-0731",
@@ -650,9 +672,23 @@ async function callProviderWithModelFallback(
 
   const configuredModels =
     provider.model === APINEX_AUTO_MODEL ? [] : [provider.model];
+  if (configuredModels.length) {
+    try {
+      return {
+        content: await callProvider(provider, messages, options),
+        model: provider.model,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "خطای نامشخص";
+      if (message.includes("(401)")) throw error;
+      // مدل انتخابی پاسخ نداد؛ با مدل‌های رایگان جایگزین ادامه می‌دهیم تا
+      // کاربر پیام خطای فوری نگیرد.
+      console.warn("Configured AI model failed; retrying with fallback models", message);
+    }
+  }
   let availableModels: string[] = [];
   try {
-    availableModels = await listApinexModels(provider);
+    availableModels = await listApinexModelsCached(provider);
   } catch {
     availableModels = [...APINEX_FALLBACK_MODELS];
   }
@@ -676,7 +712,7 @@ async function callProviderWithModelFallback(
         )),
   ];
   const errors: string[] = [];
-  for (const model of models.slice(0, 20)) {
+  for (const model of models.slice(0, 6)) {
     try {
       return {
         content: await callProvider({ ...provider, model }, messages, options),

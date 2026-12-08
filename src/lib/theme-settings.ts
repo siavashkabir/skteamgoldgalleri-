@@ -13,6 +13,11 @@ export const STOREFRONT_COPY_FIELDS = [
   { key: "trustTwoDescription", label: "توضیح مزیت دوم" },
   { key: "trustThreeTitle", label: "عنوان مزیت سوم" },
   { key: "trustThreeDescription", label: "توضیح مزیت سوم" },
+  { key: "galleryTitle", label: "عنوان بخش گالری" },
+  { key: "galleryEmpty", label: "متن خالی‌بودن گالری" },
+  { key: "bookingTitle", label: "عنوان بخش نوبت/رزرو" },
+  { key: "bookingDescription", label: "توضیح بخش نوبت/رزرو" },
+  { key: "qualityCta", label: "متن دکمهٔ سبد خرید" },
 ] as const;
 
 export type StorefrontCopyKey = (typeof STOREFRONT_COPY_FIELDS)[number]["key"];

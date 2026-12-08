@@ -1,7 +1,8 @@
 import { requireTenantModule } from "@/lib/admin-context";
+import { scrubModelIdentity } from "@/lib/ai-identity";
 import { AiGatewayError, generateWithFallback } from "@/lib/ai-gateway";
 import { db } from "@/lib/db";
-import { parseTenantAiConfig } from "@/lib/tenant-ai";
+import { parseTenantAiConfig, tenantAiAllows } from "@/lib/tenant-ai";
 import {
   buildTenantAiInstructions,
   buildTenantContentInstructions,
@@ -42,6 +43,23 @@ export async function POST(request: Request) {
       body.kind === "reel"
         ? body.kind
         : "general";
+    const requiredCapability =
+      kind === "article"
+        ? "articles"
+        : kind === "product"
+          ? "products"
+          : kind === "reel"
+            ? "reels"
+            : "general_info";
+    if (
+      !tenantAiAllows(config, "content_text") ||
+      !tenantAiAllows(config, requiredCapability)
+    ) {
+      return Response.json(
+        { error: "این قابلیت هوش مصنوعی برای فروشگاه شما در پنل مدیریت مادر خاموش است." },
+        { status: 403 },
+      );
+    }
     const system = [
       buildTenantAiInstructions(config, {
         name: String(tenant?.name ?? "فروشگاه"),
@@ -65,7 +83,10 @@ export async function POST(request: Request) {
       },
       { role: "user", content: body.prompt.trim() },
     ], { temperature: kind === "article" ? 0.35 : 0.25, maxTokens: kind === "article" ? 2200 : 1000 });
-    return Response.json(result);
+    return Response.json({
+      ...result,
+      content: scrubModelIdentity(result.content, config.assistantName),
+    });
   } catch (error) {
     if (error instanceof AiGatewayError) {
       return Response.json(

@@ -2,6 +2,63 @@ export const TENANT_AI_PROVIDER_IDS = ["groq", "mistral", "openrouter", "custom"
 export const APINEX_AUTO_MODEL = "auto-free";
 
 export type TenantAiMode = "site" | "secretary" | "general";
+
+/**
+ * قابلیت‌های دستیار هر فروشگاه.
+ * این فهرست تنها منبع مجاز است: پنل مستر ادمین آن را تنظیم می‌کند و همهٔ
+ * مسیرهای API و رابط‌ها فقط بر همین اساس اجازه می‌دهند یا رد می‌کنند.
+ */
+export const TENANT_AI_CAPABILITIES = [
+  "chat",
+  "products",
+  "categories",
+  "articles",
+  "reels",
+  "bookings",
+  "secretary",
+  "general_info",
+  "content_text",
+  "image_edit",
+  "video_edit",
+] as const;
+
+export type TenantAiCapability = (typeof TENANT_AI_CAPABILITIES)[number];
+
+export const TENANT_AI_CAPABILITY_LABELS: Record<TenantAiCapability, string> = {
+  chat: "گفت‌وگو با مشتری در سایت",
+  products: "توضیح و محتوای محصول",
+  categories: "نام و ساختار دسته‌بندی‌ها",
+  articles: "مقاله و محتوای آموزشی",
+  reels: "سناریو، کپشن و کاور ریلز",
+  bookings: "رزرو و نوبت‌دهی آنلاین",
+  secretary: "منشی آنلاین فروشگاه",
+  general_info: "پاسخ به اطلاعات عمومی کسب‌وکار",
+  content_text: "تولید محتوای متنی پنل مدیریت",
+  image_edit: "ویرایش و تحلیل تصویر",
+  video_edit: "ویرایش و محتوای ویدیو",
+};
+
+export const DEFAULT_TENANT_AI_CAPABILITIES: TenantAiCapability[] = [
+  ...TENANT_AI_CAPABILITIES,
+];
+
+export function parseTenantAiCapabilities(value: unknown): TenantAiCapability[] {
+  if (!Array.isArray(value)) return [...DEFAULT_TENANT_AI_CAPABILITIES];
+  const allowed = new Set<string>(TENANT_AI_CAPABILITIES);
+  const picked = value.filter(
+    (item): item is TenantAiCapability =>
+      typeof item === "string" && allowed.has(item),
+  );
+  return picked.length ? picked : [];
+}
+
+/** آیا این فروشگاه اجازهٔ استفاده از این قابلیت را دارد؟ */
+export function tenantAiAllows(
+  config: Pick<TenantAiConfig, "capabilities">,
+  capability: TenantAiCapability,
+) {
+  return config.capabilities.includes(capability);
+}
 export type TenantAiLength = "concise" | "balanced" | "detailed";
 export type TenantAiTone = "professional" | "friendly" | "sales" | "expert" | "supportive";
 export type TenantAiKnowledge = "catalog" | "business" | "broad";
@@ -29,6 +86,7 @@ export type TenantAiConfig = {
   contentArticlePrompt: string;
   contentReelPrompt: string;
   allowAiBooking: boolean;
+  capabilities: TenantAiCapability[];
 };
 
 export const DEFAULT_TENANT_AI_CONFIG: TenantAiConfig = {
@@ -57,6 +115,7 @@ export const DEFAULT_TENANT_AI_CONFIG: TenantAiConfig = {
   contentReelPrompt:
     "کپشن کوتاه، قلاب توجه اول، متن روی ویدیو کوتاه و هشتگ‌های کم و مرتبط برای ریلز بنویس.",
   allowAiBooking: false,
+  capabilities: [...DEFAULT_TENANT_AI_CAPABILITIES],
 };
 
 export function parseTenantAiConfig(
@@ -168,6 +227,7 @@ export function parseTenantAiConfig(
       "allowAiBooking",
       DEFAULT_TENANT_AI_CONFIG.allowAiBooking,
     ),
+    capabilities: parseTenantAiCapabilities(data.capabilities),
   };
 }
 

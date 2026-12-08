@@ -27,6 +27,7 @@ import {
   APINEX_AUTO_MODEL,
   DEFAULT_TENANT_AI_CONFIG,
   parseTenantAiConfig,
+  TENANT_AI_CAPABILITIES,
   TENANT_AI_PROVIDER_IDS,
   type TenantAiConfig,
   type TenantAiProvider,
@@ -1065,6 +1066,11 @@ function readTenantAiConfig(formData: FormData): TenantAiConfig | null {
         "ai_config_reel_prompt",
       ),
       allowAiBooking: formData.get("ai_config_allow_booking") === "on",
+      capabilities: formData.has("ai_caps_present")
+        ? TENANT_AI_CAPABILITIES.filter(
+            (capability) => formData.get(`ai_cap_${capability}`) === "on",
+          )
+        : undefined,
   });
   if (
     parsed.customPrompt.length > 12000 ||

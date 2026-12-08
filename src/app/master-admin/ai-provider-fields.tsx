@@ -4,7 +4,10 @@ import { useState } from "react";
 import {
   DEFAULT_TENANT_AI_CONFIG,
   DEFAULT_TENANT_AI_PROVIDERS,
+  TENANT_AI_CAPABILITIES,
+  TENANT_AI_CAPABILITY_LABELS,
   TENANT_AI_PROVIDER_LABELS,
+  type TenantAiCapability,
   type TenantAiConfig,
   type TenantAiProvider,
   type TenantAiProviderId,
@@ -251,6 +254,31 @@ export default function AiProviderFields({
               name="ai_config_reel_prompt"
             />
           </label>
+        </div>
+        <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/20 p-3">
+          <p className="text-xs font-semibold text-[#e2c16d]">
+            دسترسی‌های هوش مصنوعی این فروشگاه
+          </p>
+          <p className="mt-1 text-[11px] leading-5 text-[#8f8c81]">
+            فقط موارد تیک‌خورده در چت سایت، استودیوی محتوا و تولید متن فعال
+            می‌شوند؛ خاموش‌کردن هر مورد همان لحظه در API هم اعمال می‌شود.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {TENANT_AI_CAPABILITIES.map((capability: TenantAiCapability) => (
+              <label
+                className="flex items-center gap-2 text-xs text-[#c5c1b6]"
+                key={capability}
+              >
+                <input
+                  defaultChecked={config.capabilities.includes(capability)}
+                  name={`ai_cap_${capability}`}
+                  type="checkbox"
+                />
+                {TENANT_AI_CAPABILITY_LABELS[capability]}
+              </label>
+            ))}
+          </div>
+          <input name="ai_caps_present" type="hidden" value="1" />
         </div>
         <input name="ai_config_present" type="hidden" value="1" />
       </div>
