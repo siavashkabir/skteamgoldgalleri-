@@ -1194,6 +1194,7 @@ function readTenantAiProviders(formData: FormData): TenantAiProvider[] | null {
 function readTenantAiConfig(formData: FormData): TenantAiConfig | null {
   const parsed = parseTenantAiConfig({
       mode: readText(formData, "ai_config_mode"),
+      scope: readText(formData, "ai_config_scope"),
       assistantName: readText(formData, "ai_config_assistant_name"),
       expertise: readText(formData, "ai_config_expertise"),
       allowedTopics: readText(formData, "ai_config_allowed_topics"),

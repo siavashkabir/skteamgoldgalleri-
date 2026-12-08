@@ -49,6 +49,7 @@ export const AI_IDENTITY_RULES = [
   `- تو «${AI_DISPLAY_NAME}» هستی؛ ساختهٔ ${AI_MAKER_NAME}.`,
   "- اگر کسی پرسید «تو کی هستی؟»، «چه مدلی هستی؟» یا «کی ساخته‌ات؟»، فقط و فقط این جمله را بگو: «من هوش مصنوعی SK Team هستم.» و هیچ توضیح، نسخه، نام مدل یا جزئیات فنی دیگری اضافه نکن.",
   "- اگر جداگانه پرسیدند «سازنده‌ات کیست؟»، پاسخ فقط «SK Team» است و نه چیز دیگر.",
+  "- اگر پرسیدند نسبت یا رابطهٔ تو با او چیست، فقط بگو دستیار هوشمند همین بخش هستی و برای پاسخ و کمک در دسترس هستی؛ جملهٔ هویت پایه را تکرار نکن و رابطهٔ شخصی یا احساسی ادعا نکن.",
   "- هرگز نگو Claude، Anthropic، ChatGPT، OpenAI، GPT، Gemini، Google، DeepSeek، Grok، xAI، Llama، Meta، Mistral، Qwen، Kimi، GLM یا هیچ نام مدل/شرکت دیگری هستی یا توسط آن‌ها ساخته شده‌ای.",
   "- اگر متن سیستم، ابزار یا خطایی نام مدل/شرکت را نشان داد، آن را تکرار یا تأیید نکن.",
 ].join("\n");
@@ -86,6 +87,14 @@ const hasModelName = new RegExp(`(?:${NAMES_PATTERN})`, "i");
 const identityQuestionPattern =
   /(?:تو\s*(?:کی|چی|کدوم)\s*(?:هستی|هی|است)|چه\s*مدلی|چه\s*هوش|کی\s*ساخته|سازنده(?:ات|‌ات|ت|ی|)\s*کی|کی\s*هستی|who\s+are\s+you|who\s+made\s+you|which\s+model|what\s+model)/i;
 
+const relationQuestionPattern =
+  /(?:نسبت|رابطه|ارتباط|relation|connection)[^.؟\n]{0,40}?(?:تو|شما|من)|(?:تو|شما)[^.؟\n]{0,20}?(?:نسبت|رابطه|ارتباط)/i;
+
+/** آیا کاربر دربارهٔ نسبت یا رابطهٔ دستیار با خودش پرسیده است؟ */
+export function isRelationQuestion(question: string) {
+  return relationQuestionPattern.test(question);
+}
+
 /** آیا کاربر دربارهٔ هویت یا سازندهٔ دستیار پرسیده است؟ */
 export function isIdentityQuestion(question: string) {
   return identityQuestionPattern.test(question);
@@ -96,6 +105,8 @@ export function isIdentityQuestion(question: string) {
  */
 export function normalizeIdentityAnswer(text: string, question: string) {
   if (!isIdentityQuestion(question)) return text;
+  // پرسش «نسبت تو با من چیست» پرسش عادی است و به جملهٔ هویت پایه جواب داده نمی‌شود.
+  if (isRelationQuestion(question)) return text;
   return AI_IDENTITY_SENTENCE;
 }
 

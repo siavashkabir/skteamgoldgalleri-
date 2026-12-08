@@ -62,9 +62,16 @@ export function tenantAiAllows(
 export type TenantAiLength = "concise" | "balanced" | "detailed";
 export type TenantAiTone = "professional" | "friendly" | "sales" | "expert" | "supportive";
 export type TenantAiKnowledge = "catalog" | "business" | "broad";
+/**
+ * دامنهٔ پاسخ دستیار عمومی.
+ * - master: همهٔ بخش‌ها و همهٔ موضوعات مطرح‌شده؛ به یک فروشگاه یا حوزه محدود نیست.
+ * - domain: فقط حوزهٔ همین فروشگاه.
+ */
+export type TenantAiScope = "master" | "domain";
 
 export type TenantAiConfig = {
   mode: TenantAiMode;
+  scope: TenantAiScope;
   assistantName: string;
   expertise: string;
   allowedTopics: string;
@@ -91,6 +98,7 @@ export type TenantAiConfig = {
 
 export const DEFAULT_TENANT_AI_CONFIG: TenantAiConfig = {
   mode: "site",
+  scope: "master",
   assistantName: "",
   expertise: "",
   allowedTopics: "",
@@ -152,6 +160,7 @@ export function parseTenantAiConfig(
       : legacy?.mode === "secretary" || legacy?.mode === "general"
         ? legacy.mode
         : "site";
+  const scope: TenantAiScope = data.scope === "domain" ? "domain" : "master";
   const tone: TenantAiTone =
     data.tone === "friendly" ||
     data.tone === "sales" ||
@@ -169,6 +178,7 @@ export function parseTenantAiConfig(
       : "business";
   return {
     mode,
+    scope,
     assistantName: text("assistantName"),
     expertise: text("expertise"),
     allowedTopics: text(

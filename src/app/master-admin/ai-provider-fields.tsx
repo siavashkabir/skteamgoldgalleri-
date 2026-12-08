@@ -133,6 +133,17 @@ export default function AiProviderFields({
             </select>
           </label>
           <label className="text-xs text-[#aaa79b]">
+            دامنهٔ پاسخ
+            <select
+              className={inputClass}
+              defaultValue={config.scope}
+              name="ai_config_scope"
+            >
+              <option value="master">حالت مستر — همهٔ بخش‌ها و همهٔ موضوعات</option>
+              <option value="domain">فقط حوزهٔ همین فروشگاه</option>
+            </select>
+          </label>
+          <label className="text-xs text-[#aaa79b]">
             سقف پیام هر مشتری در روز
             <input
               className={inputClass}
