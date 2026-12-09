@@ -272,7 +272,24 @@ export async function POST(request: Request) {
       }
       const tenant = await readTenant(tenantId);
       if (!tenant) return Response.json({ error: "فروشگاه پیدا نشد." }, { status: 404 });
-      const summary = await applyProposal(tenantId, proposal);
+      let summary: string[];
+      try {
+        summary = await applyProposal(tenantId, proposal);
+      } catch (applyError) {
+        // دلیل واقعی رد شدن پیش‌نویس به مدیر نشان داده می‌شود، نه پیام عمومی
+        // «امکان‌پذیر نیست» که علت خطا را پنهان می‌کرد.
+        console.error("Master AI apply failed", applyError);
+        return Response.json(
+          {
+            error:
+              applyError instanceof Error
+                ? applyError.message
+                : "اعمال تغییرها ناموفق بود.",
+            code: "APPLY_FAILED",
+          },
+          { status: 400 },
+        );
+      }
       revalidatePath("/master-admin");
       revalidatePath("/[tenant_slug]", "page");
       revalidatePath("/admin/products");
@@ -290,7 +307,20 @@ export async function POST(request: Request) {
       if (!tenantId || !(await readTenant(tenantId))) {
         return Response.json({ error: "فروشگاه هدف معتبر نیست." }, { status: 404 });
       }
-      const summary = await rollbackLastChange(tenantId);
+      let summary: string[];
+      try {
+        summary = await rollbackLastChange(tenantId);
+      } catch (undoError) {
+        console.error("Master AI undo failed", undoError);
+        return Response.json(
+          {
+            error:
+              undoError instanceof Error ? undoError.message : "بازگردانی تغییرها انجام نشد.",
+            code: "UNDO_FAILED",
+          },
+          { status: 400 },
+        );
+      }
       revalidatePath("/master-admin");
       revalidatePath("/[tenant_slug]", "page");
       revalidatePath("/admin/products");
@@ -501,11 +531,19 @@ export async function POST(request: Request) {
         console.warn("Master AI article script repair failed", repairError);
       }
     }
+    // اگر اصلاح مدل واژهٔ خراب را برنداشت، همان واژه از نسخهٔ پیش‌نویس پاک می‌شود
+    // تا «تأیید و اعمال» با خطای مبهم شکست نخورد. مدیر در پیام خبردار می‌شود.
+    const leftoverIssues = readProposalArticleIssues(parsed.proposal);
+    if (leftoverIssues.length) {
+      parsed.proposal = stripArticleIssues(parsed.proposal) as object;
+    }
     const remainingIssues = readProposalArticleIssues(parsed.proposal);
     const replyText = scrubModelIdentity(
-      remainingIssues.length
-        ? `${parsed.message}\n\nهشدار: نویسهٔ غیرفارسی «${remainingIssues.join("، ")}» در متن مقاله مانده است؛ تا اصلاح نشود ذخیره نمی‌شود.`
-        : parsed.message,
+      leftoverIssues.length
+        ? `${parsed.message}\n\nواژهٔ نامعتبر «${leftoverIssues.join("، ")}» خودکار از متن مقاله حذف شد؛ جمله را یک بار ببین.`
+        : remainingIssues.length
+          ? `${parsed.message}\n\nهشدار: نویسهٔ غیرفارسی «${remainingIssues.join("، ")}» در متن مقاله مانده است.`
+          : parsed.message,
       settings.assistantName,
     );
     const topicId = readId(body.topicId);
@@ -923,7 +961,7 @@ async function applyProposal(tenantId: string, value: unknown) {
     throw new Error("پیش‌نویس تغییر معتبر نیست.");
   }
   const proposal = value as Record<string, unknown>;
-  rejectUnknownKeys(proposal, new Set(["tenant", "categories", "products", "articles"]));
+  // فیلد اضافی مدل نباید کل اعمال را با خطای مبهم خراب کند؛ فقط بخش‌های شناخته‌شده اعمال می‌شوند.
   const before = await captureMutationState(tenantId, proposal);
   const summary: string[] = [];
   const createdCategoryIds: string[] = [];
@@ -1037,7 +1075,6 @@ async function applyCategoryChanges(tenantId: string, value: unknown) {
   for (const raw of value) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("تغییر دسته‌بندی معتبر نیست.");
     const item = raw as Record<string, unknown>;
-    rejectUnknownKeys(item, new Set(["operation", "id", "name", "parentId"]));
     const name = typeof item.name === "string" ? item.name.trim() : "";
     if (!name || name.length > 100) throw new Error("نام دسته‌بندی باید بین ۱ تا ۱۰۰ نویسه باشد.");
     const parentId = item.parentId == null ? null : readId(item.parentId);
@@ -1083,7 +1120,6 @@ async function applyProductChanges(tenantId: string, value: unknown) {
   for (const raw of value) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("تغییر محصول معتبر نیست.");
     const item = raw as Record<string, unknown>;
-    rejectUnknownKeys(item, new Set(["operation", "id", "name", "description", "price", "categoryId", "isVisible"]));
     const operation = item.operation;
     const name = item.name === undefined ? undefined : (typeof item.name === "string" ? item.name.trim() : "");
     const description = item.description === undefined ? undefined : (typeof item.description === "string" ? item.description.trim() : "");
@@ -1198,6 +1234,21 @@ function readArticlePreview(value: unknown): ArticlePreview[] {
   return output;
 }
 
+function stripArticleIssues(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const proposal = value as Record<string, unknown>;
+  const list = proposal.articles;
+  if (!Array.isArray(list)) return value;
+  proposal.articles = list.map((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const item = { ...(raw as Record<string, unknown>) };
+    if (typeof item.title === "string") item.title = stripUnwantedScript(item.title).text;
+    if (typeof item.content === "string") item.content = stripUnwantedScript(item.content).text;
+    return item;
+  });
+  return proposal;
+}
+
 function readProposalArticleIssues(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [] as string[];
   const list = (value as Record<string, unknown>).articles;
@@ -1238,13 +1289,28 @@ function findUnwantedScriptTokens(text: string) {
   return [...tokens];
 }
 
-function assertCleanArticleText(title: string, content: string) {
-  const tokens = findUnwantedScriptTokens(`${title} ${content}`);
-  if (tokens.length) {
-    throw new Error(
-      `متن مقاله نویسهٔ غیرفارسی دارد (${tokens.join("، ")}). همان واژه‌ها را با واژهٔ درست فارسی عوض کن و دوباره بفرست.`,
-    );
-  }
+// اگر مدل نویسهٔ چینی/کره‌ای/ژاپنی/روسی را در متن جا بگذارد، اعمال پیش‌نویس
+// نباید با خطای مبهم شکست بخورد. همان واژهٔ خراب حذف می‌شود و به مدیر هم
+// گفته می‌شود. متن فارسی و نشانه‌های سجاوندی دست‌نخورده می‌مانند.
+function stripUnwantedScript(text: string) {
+  let removed = false;
+  const cleaned = text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/\S*[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7af\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u0400-\u04ff]+\S*/g, () => {
+          removed = true;
+          return "";
+        })
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\s+([،.,!؟?:؛)»\]])/g, "$1")
+        .replace(/\(\s+/g, "(")
+        .trim(),
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { text: cleaned, removed };
 }
 
 async function uniqueArticleSlug(tenantId: string, requested: string, ignoreId?: string) {
@@ -1272,18 +1338,22 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       throw new Error("مقالهٔ پیشنهادی معتبر نیست.");
     }
     const item = raw as Record<string, unknown>;
-    rejectUnknownKeys(item, new Set(["operation", "id", "title", "content", "slug", "isPublished", "coverImage"]));
     if (item.operation !== undefined && item.operation !== "create" && item.operation !== "update") {
       throw new Error("عملیات مقاله فقط ساخت یا ویرایش است.");
     }
     if (typeof item.title !== "string") throw new Error("عنوان مقاله لازم است.");
     if (typeof item.content !== "string") throw new Error("متن مقاله لازم است.");
-    const title = item.title.trim();
-    const content = item.content.trim();
+    const cleanedTitle = stripUnwantedScript(item.title.trim());
+    const cleanedContent = stripUnwantedScript(item.content.trim());
+    const title = cleanedTitle.text;
+    const content = cleanedContent.text;
+    if (cleanedTitle.removed || cleanedContent.removed) {
+      summaries.push("نویسهٔ غیرفارسی از متن مقاله پاک شد");
+      if (!title) throw new Error("عنوان مقاله بعد از پاک‌سازی خالی شد؛ عنوان و متن فارسی بفرست.");
+    }
     if (title.length < 3 || title.length > 200) throw new Error("عنوان مقاله باید بین ۳ تا ۲۰۰ نویسه باشد.");
     if (content.length < 40) throw new Error("متن مقاله خیلی کوتاه است؛ مقالهٔ کامل بنویس.");
     if (content.length > 30000) throw new Error("متن مقاله بیش از حد طولانی است.");
-    assertCleanArticleText(title, content);
     if (item.isPublished !== undefined && typeof item.isPublished !== "boolean") {
       throw new Error("وضعیت انتشار مقاله معتبر نیست.");
     }
