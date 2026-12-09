@@ -2,7 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
 import { isValidTenantDomain, normalizeTenantHost } from "@/lib/tenant-domain";
-import { resolveTenantDomain } from "@/lib/tenant-domain-resolver";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -20,9 +19,10 @@ export async function proxy(request: NextRequest) {
   if (host.endsWith(".workers.dev") && process.env.NODE_ENV === "production") {
     return new NextResponse("Not Found", { status: 404 });
   }
-  const customStoreSlug = isCustomDomain
-    ? await resolveStoreSlug(request, host)
-    : null;
+  // دامنهٔ اختصاصی نیازی به بازنویسی مسیر ندارد: هر صفحه از روی هدر میزبان
+  // فروشگاه را پیدا می‌کند. پیش از این با یک درخواست HTTP داخلی تلاش می‌شد
+  // دامنه پیدا شود؛ آن درخواست در محیط ورکر شکست می‌خورد و نتیجه‌اش ۴۰۴ شدن
+  // همهٔ صفحه‌های دامنه به‌جز صفحهٔ اصلی بود.
   const platformHost = normalizeTenantHost(
     process.env.PLATFORM_HOSTNAME ?? "panel.skteam.ir",
   );
@@ -53,35 +53,12 @@ export async function proxy(request: NextRequest) {
     pathname === "/sitemap.xml";
   if (
     process.env.NODE_ENV === "production" &&
-    !customStoreSlug &&
+    !isCustomDomain &&
     !isPlatformPreview &&
     !isPlatformControlRoute
   ) {
     return new NextResponse("Not Found", { status: 404 });
   }
-  const platformRoute =
-    pathname === "/api" ||
-    pathname.startsWith("/api/") ||
-    pathname === "/login" ||
-    pathname === "/master-login" ||
-    pathname === "/register" ||
-    pathname === "/forgot-password" ||
-    pathname === "/reset-password" ||
-    pathname === "/cart" ||
-    pathname === "/checkout" ||
-    pathname === "/wishlist" ||
-    pathname === "/contact" ||
-    pathname === "/custom-order" ||
-    pathname === "/profile" ||
-    pathname === "/products" ||
-    pathname.startsWith("/products/") ||
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
-    pathname === "/master-admin" ||
-    pathname.startsWith("/master-admin/") ||
-    pathname === "/robots.txt" ||
-    pathname === "/sitemap.xml";
-
   const isMasterAdminRoute =
     pathname === "/master-admin" ||
     pathname === "/master-login" ||
@@ -94,52 +71,17 @@ export async function proxy(request: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  if (
-    isCustomDomain &&
-    customStoreSlug &&
-    !platformRoute &&
-    !isMasterAdminRoute
-  ) {
-    const hasStoreSlug =
-      pathname === `/${customStoreSlug}` ||
-      pathname.startsWith(`/${customStoreSlug}/`);
-    if (hasStoreSlug) {
-      const cleanUrl = request.nextUrl.clone();
-      const cleanedPathname =
-        pathname.slice(customStoreSlug.length + 1) || "/";
-      if (cleanedPathname === pathname) {
-        return NextResponse.next();
-      }
-      cleanUrl.pathname = cleanedPathname;
-      return NextResponse.redirect(cleanUrl, 308);
-    }
-  }
-
+  // مسیر فروشگاه روی دامنهٔ اختصاصی همان مسیر ریشه است (/products، /articles، …)
+  // و هر صفحه فروشگاه را از روی هدر میزبان پیدا می‌کند.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("x-tenant-slug");
-  if (customStoreSlug) {
-    requestHeaders.set("x-tenant-slug", customStoreSlug);
-  }
   const previewToken = request.nextUrl.searchParams.get("preview")?.trim();
   if (previewToken && previewToken.length <= 100) {
     requestHeaders.set("x-preview-token", previewToken);
   }
-  const rewriteUrl =
-    customStoreSlug && !platformRoute && !isMasterAdminRoute
-      ? request.nextUrl.clone()
-      : null;
-  if (rewriteUrl) {
-    rewriteUrl.pathname = `/${customStoreSlug}${
-      pathname === "/" ? "" : pathname
-    }`;
-  }
 
   const createResponse = () =>
-    rewriteUrl
-      ? NextResponse.rewrite(rewriteUrl, {
-          request: { headers: requestHeaders },
-        })
-      : NextResponse.next({ request: { headers: requestHeaders } });
+    NextResponse.next({ request: { headers: requestHeaders } });
 
   const isAdminRoute =
     pathname === "/admin" ||
@@ -200,24 +142,4 @@ export const config = {
   matcher: ["/((?!_next/).*)"],
 };
 
-const domainCache = new Map<string, { slug: string | null; expiresAt: number }>();
 
-/**
- * دامنهٔ اختصاصی فروشگاه را مستقیم از دیتابیس پیدا می‌کند.
- * پیش از این با یک درخواست HTTP داخلی به «api/tenant-domain» انجام می‌شد؛
- * آن درخواست در محیط ورکر جواب نمی‌داد و نتیجه‌اش این بود که همهٔ صفحه‌های
- * دامنه به‌جز صفحهٔ اصلی ۴۰۴ می‌شدند.
- */
-async function resolveStoreSlug(_request: NextRequest, host: string) {
-  const cached = domainCache.get(host);
-  if (cached && cached.expiresAt > Date.now()) return cached.slug;
-  try {
-    const slug = await resolveTenantDomain(host);
-    domainCache.set(host, { slug, expiresAt: Date.now() + 60_000 });
-    return slug;
-  } catch (error) {
-    console.error("Custom domain lookup failed:", error);
-    domainCache.set(host, { slug: null, expiresAt: Date.now() + 10_000 });
-    return null;
-  }
-}
