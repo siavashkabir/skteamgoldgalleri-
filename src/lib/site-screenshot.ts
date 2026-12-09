@@ -40,21 +40,23 @@ export async function captureSiteScreenshot({
   token: string;
   accountId: string;
 }): Promise<{ bytes: Uint8Array; contentType: string }> {
+  // در API تازهٔ کلودفلر گزینه‌های عکس داخل screenshotOptions می‌روند و
+  // cacheTTL یک پارامتر آدرس است، نه فیلد بدنه. فرستادن آن‌ها در بدنه خطای
+  // «Unrecognized keys» می‌دهد.
   const body = JSON.stringify({
     url,
     viewport: VIEWPORTS[viewport],
-    fullPage: false,
-    cacheTTL: 0,
+    screenshotOptions: { fullPage: false, type: "png" },
     gotoOptions: { waitUntil: "networkidle2", timeout: 20000 },
   });
-  // نام قدیمی و نام تازهٔ این مسیر هر دو پذیرفته می‌شوند؛ اولی امتحان می‌شود.
-  const paths = ["browser-rendering/screenshot", "browser-run/screenshot"];
+  // نام تازه و نام قدیمی این مسیر هر دو پذیرفته می‌شوند؛ اولی امتحان می‌شود.
+  const paths = ["browser-run/screenshot", "browser-rendering/screenshot"];
   let lastError = "";
   for (const path of paths) {
     let response: Response;
     try {
       response = await fetch(
-        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/${path}`,
+                  `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/${path}?cacheTTL=0`,
         {
           method: "POST",
           headers: {
