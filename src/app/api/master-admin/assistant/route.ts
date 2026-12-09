@@ -475,7 +475,9 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (JSON.stringify(currentProposal).length > 16000) {
+      // متن کامل یک مقاله به‌تنهایی می‌تواند چند ده هزار نویسه باشد؛ سقف قبلی
+      // اجازهٔ ویرایش مقاله را از دستیار می‌گرفت.
+      if (JSON.stringify(currentProposal).length > 60000) {
         return Response.json({ error: "پیش‌نویس برای اصلاح بیش از حد بزرگ است." }, { status: 400 });
       }
     }
@@ -1338,25 +1340,25 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       throw new Error("مقالهٔ پیشنهادی معتبر نیست.");
     }
     const item = raw as Record<string, unknown>;
-    if (item.operation !== undefined && item.operation !== "create" && item.operation !== "update") {
-      throw new Error("عملیات مقاله فقط ساخت یا ویرایش است.");
-    }
     if (typeof item.title !== "string") throw new Error("عنوان مقاله لازم است.");
     if (typeof item.content !== "string") throw new Error("متن مقاله لازم است.");
+    const targetId = readId(item.id);
+    // اگر مدل به‌جای create/update واژهٔ دیگری بنویسد، با وجود شناسه ویرایش و
+    // بدون شناسه ساخت انجام می‌شود؛ نه اینکه اعمال با خطا متوقف شود.
     const cleanedTitle = stripUnwantedScript(item.title.trim());
     const cleanedContent = stripUnwantedScript(item.content.trim());
-    const title = cleanedTitle.text;
-    const content = cleanedContent.text;
+    const title = cleanedTitle.text.slice(0, 200);
+    const content = cleanedContent.text.slice(0, 30000);
     if (cleanedTitle.removed || cleanedContent.removed) {
       summaries.push("نویسهٔ غیرفارسی از متن مقاله پاک شد");
       if (!title) throw new Error("عنوان مقاله بعد از پاک‌سازی خالی شد؛ عنوان و متن فارسی بفرست.");
     }
-    if (title.length < 3 || title.length > 200) throw new Error("عنوان مقاله باید بین ۳ تا ۲۰۰ نویسه باشد.");
+    if (title.length < 3) throw new Error("عنوان مقاله باید حداقل ۳ نویسه باشد.");
     if (content.length < 40) throw new Error("متن مقاله خیلی کوتاه است؛ مقالهٔ کامل بنویس.");
-    if (content.length > 30000) throw new Error("متن مقاله بیش از حد طولانی است.");
-    if (item.isPublished !== undefined && typeof item.isPublished !== "boolean") {
-      throw new Error("وضعیت انتشار مقاله معتبر نیست.");
-    }
+    // وضعیت انتشار اگر بولی نبود، پیش‌فرض «پیش‌نویس» می‌شود؛ انتشار خودکار امن نیست.
+    const publishedInput = item.isPublished;
+    const requestedPublished = publishedInput === true
+      || (typeof publishedInput === "string" && ["true", "published", "منتشر"].includes(publishedInput.trim().toLowerCase()));
     let coverImage: string | null = null;
     if (item.coverImage !== undefined && item.coverImage !== null) {
       if (typeof item.coverImage !== "string" || item.coverImage.length > 600) {
@@ -1364,7 +1366,6 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       }
       coverImage = item.coverImage.trim() || null;
     }
-    const targetId = readId(item.id);
     const existing = targetId
       ? await db.execute({
           sql: "SELECT id, slug, cover_image, is_published FROM articles WHERE id = ? AND tenant_id = ? LIMIT 1",
@@ -1380,9 +1381,9 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
         ? item.slug.trim()
         : String(current.slug ?? title);
       const slug = await uniqueArticleSlug(tenantId, requestedSlug, targetId);
-      const isPublished = item.isPublished === undefined
+      const isPublished = publishedInput === undefined
         ? Number(current.is_published) === 1 ? 1 : 0
-        : item.isPublished === true ? 1 : 0;
+        : requestedPublished ? 1 : 0;
       await db.execute({
         sql: `UPDATE articles SET title = ?, slug = ?, content = ?, cover_image = ?, is_published = ?,
                      updated_at = datetime('now')
@@ -1407,7 +1408,7 @@ async function applyArticleChanges(tenantId: string, value: unknown) {
       : title;
     const slug = await uniqueArticleSlug(tenantId, requestedSlug);
     const id = randomUUID();
-    const isPublished = item.isPublished === true ? 1 : 0;
+    const isPublished = requestedPublished ? 1 : 0;
     await db.execute({
       sql: `INSERT INTO articles (id, tenant_id, title, slug, content, cover_image, is_published, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,

@@ -27,7 +27,8 @@ export type StoredTopic = {
   updatedAt: number;
 };
 
-const MAX_PROPOSAL_CHARS = 40000;
+// متن کامل مقاله در پیش‌نویس ذخیره می‌شود؛ سقف باید به همان اندازه اجازه بدهد.
+const MAX_PROPOSAL_CHARS = 60000;
 
 function cleanProposal(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
